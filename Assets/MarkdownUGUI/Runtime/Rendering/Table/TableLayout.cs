@@ -14,6 +14,8 @@ namespace MarkdownUGUI.Rendering
         public int Column;
         public int ColumnSpan;
         public int RowSpan;
+        public IReadOnlyList<InlineFlowSegment> Segments;
+        public bool HasImages;
     }
 
     public sealed class TableLayoutData
@@ -104,7 +106,34 @@ namespace MarkdownUGUI.Rendering
                 for (var c = 0; c < sourceRow.Cells.Count; c++)
                 {
                     var sourceCell = sourceRow.Cells[c];
-                    var richText = MarkdownInlinePipeline.Render(sourceCell.Inlines, context, table, out var links);
+                    var tableImage = theme.image;
+                    var canRenderImages = tableImage != null && tableImage.enabled;
+                    List<InlineFlowSegment> segments = null;
+                    var hasImages = false;
+                    if (canRenderImages)
+                    {
+                        segments = InlineFlowSegmenter.Split(sourceCell.Inlines);
+                        for (var si = 0; si < segments.Count; si++)
+                        {
+                            if (segments[si].IsImage)
+                            {
+                                hasImages = true;
+                                break;
+                            }
+                        }
+                    }
+                    string richText;
+                    Dictionary<string, MarkdownLinkTarget> links = null;
+                    if (hasImages)
+                    {
+                        InlineFlowSegmenter.Prepare(segments, context, table);
+                        richText = string.Empty;
+                    }
+                    else
+                    {
+                        segments = null;
+                        richText = MarkdownInlinePipeline.Render(sourceCell.Inlines, context, table, out links);
+                    }
                     var column = sourceCell.ColumnIndex >= 0 ? sourceCell.ColumnIndex : fallbackColumn;
                     var span = Math.Max(1, sourceCell.ColumnSpan);
                     fallbackColumn = column + span;
@@ -119,6 +148,8 @@ namespace MarkdownUGUI.Rendering
                         Column = column,
                         ColumnSpan = span,
                         RowSpan = Math.Max(1, sourceCell.RowSpan),
+                        Segments = segments,
+                        HasImages = hasImages,
                     });
                 }
                 rows[r] = cells.ToArray();
@@ -163,8 +194,31 @@ namespace MarkdownUGUI.Rendering
                     {
                         continue;
                     }
-                    var measured = context.TextMeasurer.Measure(cell.RichText, 0f, font, style.fontSize, style.fontStyle, style.lineSpacing, false);
-                    var naturalWidth = float.IsNaN(measured.x) || measured.x < 0f ? 0f : measured.x;
+                    float naturalWidth;
+                    if (cell.HasImages)
+                    {
+                        naturalWidth = 0f;
+                        var preferredImageWidth = theme.image != null ? Math.Max(0f, theme.image.preferredWidth) : 0f;
+                        for (var si = 0; si < cell.Segments.Count; si++)
+                        {
+                            var segment = cell.Segments[si];
+                            if (segment.IsImage)
+                            {
+                                naturalWidth = Math.Max(naturalWidth, preferredImageWidth);
+                            }
+                            else if (!string.IsNullOrEmpty(segment.RichText))
+                            {
+                                var segmentMeasured = context.TextMeasurer.Measure(segment.RichText, 0f, font, style.fontSize, style.fontStyle, style.lineSpacing, false);
+                                var segmentWidth = float.IsNaN(segmentMeasured.x) || segmentMeasured.x < 0f ? 0f : segmentMeasured.x;
+                                naturalWidth = Math.Max(naturalWidth, segmentWidth);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var measured = context.TextMeasurer.Measure(cell.RichText, 0f, font, style.fontSize, style.fontStyle, style.lineSpacing, false);
+                        naturalWidth = float.IsNaN(measured.x) || measured.x < 0f ? 0f : measured.x;
+                    }
                     var full = naturalWidth + style.horizontalPadding * 2f;
                     var span = Math.Max(1, Math.Min(cell.ColumnSpan, columnCount - cell.Column));
                     var share = full / span;
@@ -214,8 +268,21 @@ namespace MarkdownUGUI.Rendering
                         width += columnWidths[cell.Column + k];
                     }
                     var innerWidth = Math.Max(1f, width - style.horizontalPadding * 2f);
-                    var measured = context.TextMeasurer.Measure(cell.RichText, innerWidth, font, style.fontSize, style.fontStyle, style.lineSpacing, true);
-                    var textHeight = float.IsNaN(measured.y) || measured.y < 0f ? 0f : measured.y;
+                    float textHeight;
+                    if (cell.HasImages)
+                    {
+                        var flowStyle = MarkdownInlineFlowStyle.ForTableCell(context, r < headerRowCount, alignments[cell.Column]);
+                        textHeight = InlineFlowLayoutEngine.MeasureHeight(cell.Segments, innerWidth, context, flowStyle);
+                        if (float.IsNaN(textHeight) || textHeight < 0f)
+                        {
+                            textHeight = 0f;
+                        }
+                    }
+                    else
+                    {
+                        var measured = context.TextMeasurer.Measure(cell.RichText, innerWidth, font, style.fontSize, style.fontStyle, style.lineSpacing, true);
+                        textHeight = float.IsNaN(measured.y) || measured.y < 0f ? 0f : measured.y;
+                    }
                     var needed = textHeight + style.verticalPadding * 2f;
                     if (needed > rowHeight)
                     {
@@ -300,7 +367,7 @@ namespace MarkdownUGUI.Rendering
             }
         }
 
-        private static TextAlignmentOptions ResolveAlignment(
+        public static TextAlignmentOptions ResolveAlignment(
             HorizontalAlignmentOptions fallbackHorizontal,
             VerticalAlignmentOptions vertical,
             TableAlignment columnAlignment,

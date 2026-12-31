@@ -102,6 +102,7 @@ namespace MarkdownUGUI.Theme
             if (list == null) list = new MarkdownListTheme();
             if (codeBlock == null) codeBlock = new MarkdownCodeBlockTheme();
             if (table == null) table = new MarkdownTableTheme();
+            if (table.image == null) table.image = new MarkdownTableImageTheme();
             if (image == null) image = new MarkdownImageTheme();
             if (rule == null) rule = new MarkdownRuleTheme();
             if (html == null) html = new MarkdownHtmlTheme();

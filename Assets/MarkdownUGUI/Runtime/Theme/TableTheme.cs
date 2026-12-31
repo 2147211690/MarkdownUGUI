@@ -98,6 +98,27 @@ namespace MarkdownUGUI.Theme
     }
 
     [Serializable]
+    public class MarkdownTableImageTheme
+    {
+        /// <summary>Render images found in table cells asynchronously; when false cells fall back to inline placeholders.</summary>
+        public bool enabled = true;
+
+        /// <summary>Preferred image width used as the cell's natural width contribution when sizing columns.</summary>
+        public float preferredWidth = 160f;
+
+        public float marginTop = 2f;
+        public float marginBottom = 2f;
+
+        public void ResetToDefaults()
+        {
+            enabled = true;
+            preferredWidth = 160f;
+            marginTop = 2f;
+            marginBottom = 2f;
+        }
+    }
+
+    [Serializable]
     public class MarkdownTableTheme : MarkdownElementTheme
     {
         public TableHeaderTheme header = new TableHeaderTheme();
@@ -117,6 +138,7 @@ namespace MarkdownUGUI.Theme
         public float maxColumnWidth = 360f;
         public bool respectMarkdownAlignment = true;
 
+        public MarkdownTableImageTheme image = new MarkdownTableImageTheme();
         public TableScrollWindowTheme scrollWindow = new TableScrollWindowTheme();
 
         public override void ResetToDefaults()
@@ -135,6 +157,7 @@ namespace MarkdownUGUI.Theme
             minColumnWidth = 48f;
             maxColumnWidth = 360f;
             respectMarkdownAlignment = true;
+            image = new MarkdownTableImageTheme();
             scrollWindow = new TableScrollWindowTheme();
         }
     }

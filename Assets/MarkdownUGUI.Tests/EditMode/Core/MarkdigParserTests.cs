@@ -109,14 +109,15 @@ namespace MarkdownUGUI.Tests.Core
         }
 
         [Test]
-        public void PromotesStandaloneImageToImageBlockAndKeepsInlineImageInParagraph()
+        public void KeepsStandaloneAndInlineImagesAsInlineNodesInParagraphs()
         {
             var standalone = Parse("![alt text](http://example.com/a.png \"title\")");
             Assert.AreEqual(1, standalone.Blocks.Count);
-            var image = standalone.Blocks[0] as ImageBlock;
-            Assert.IsNotNull(image);
+            var standaloneParagraph = standalone.Blocks[0] as ParagraphBlock;
+            Assert.IsNotNull(standaloneParagraph);
+            var image = standaloneParagraph.Inlines.OfType<LinkInline>().Single(l => l.IsImage);
             Assert.AreEqual("http://example.com/a.png", image.Url);
-            Assert.AreEqual("alt text", image.Alt);
+            Assert.AreEqual("alt text", MarkdownParseContext.FlattenPlainText(image.Children));
             Assert.AreEqual("title", image.Title);
 
             var inline = Parse("before ![alt](http://example.com/a.png) after");

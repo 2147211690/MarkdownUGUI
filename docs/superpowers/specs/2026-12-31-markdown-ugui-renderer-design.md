@@ -27,7 +27,7 @@
 3. 每种块级与行内元素都是注册表里的可替换实现；新增元素类型只需实现模型映射 + 渲染器并注册，不改核心代码。
 4. 主题：`MarkdownTheme`（ScriptableObject）+ 多个可序列化的元素主题组件；提供默认主题与默认实现；自定义元素主题可继承内置主题组件或 `MarkdownElementTheme`，并可注册进主题；支持运行时创建默认主题或基于主题资产。
 5. 默认表格渲染组件：表头/表内容独立文字布局与配色主题；大表格自动放入**滑动窗口**（文档内的有界滚动视口，防止表格过大显示不下；阈值、窗口外观、边框/内边距、滚动条、吸顶表头、横向同步、行虚拟化等全部主题化/可配置）。
-6. 异步加载：图片块默认异步加载；提供异步视图生命周期与 `IMarkdownAssetLoader` 抽象，任何自定义块视图都可复用（例如图表、数学公式、代码高亮）。
+6. 异步加载：图片作为行内元素异步加载；提供异步视图生命周期与 `IMarkdownAssetLoader` 抽象，任何自定义块视图都可复用（例如图表、数学公式、代码高亮）。
 7. 高解耦：`MarkdownUGUI.Core` 程序集不依赖 UnityEngine，可独立单测；Runtime 通过接口/注册表/上下文/服务协作，无全局单例依赖（默认主题、默认服务除外，且可覆盖）。
 8. 支持 Unity 2022.2 及以上（代码限制在 C# 9 以内，不使用 Unity 2022.2 不存在的 API）。
 
@@ -69,10 +69,10 @@
 
 | 方案 | 说明 | 取舍 |
 |---|---|---|
-| **A. TMP 富文本 run 管线 + 独立异步嵌入块（采用）** | 段落/标题/单元格是一整块 `TMP_Text`；行内渲染器递归输出 TMP 富文本标签；链接用 `<link>` 标签并在视图中维护点击映射表；独占一段的图片在解析层提升为块级 `ImageBlock` | 排版（自动换行、行高、对齐）自然、对象少、性能好；行内元素可替换为任意富文本；无法把任意游戏对象嵌入行内文本（复杂嵌入走块级或 TMP sprite 自定义渲染器） |
+| **A. TMP 富文本 run 管线 + 行内流式图片（采用）** | 段落/标题/单元格的文本由 TMP 富文本管线渲染；图片保持为行内 `LinkInline` 节点，由 `MarkdownInlineFlow` 将行内内容拆分为文本段与图片段并统一布局；链接用 `<link>` 标签并在视图中维护点击映射表 | 排版（自动换行、行高、对齐）自然、对象少、性能好；图片与文本统一作为行内级别处理，支持 NewLine/InPlace 布局与异步图片视图 |
 | B. 每个行内元素一个 GameObject，用布局组横排 | 可把任意控件嵌入行内 | 跨行内元素的文字换行极难做对，对象数量爆炸，性能差 |
 
-结论：选 A。行内图片等复杂嵌入：单独成段的图片提升为 `ImageBlock`（异步块级视图）；混排时默认输出 alt 文本/占位链接，可由自定义行内渲染器改成 TMP `<sprite>` 等。
+结论：选 A。所有图片保持为行内 `LinkInline`，由 `MarkdownInlineFlow` 分段、`MarkdownImageView` 异步渲染；不再提升为独立 `ImageBlock`，`MarkdownImageTheme.inlineLayout` 控制换行或原地流式布局，`inlineMaxWidth` 限制图片宽度。
 
 ### 4.3 主题载体
 
@@ -148,7 +148,7 @@ MarkdownView.Update()             [主线程，每帧最多一次]
 | `TableBlock` | `IReadOnlyList<TableColumn> Columns`（`Alignment`：None/Left/Center/Right）、`IReadOnlyList<TableRow> Rows`（每行 `IsHeader`、`List<TableCell>`，单元格含 `Inlines`、`ColumnSpan`、`RowSpan`）、`int ColumnCount` |
 | `ThematicBreakBlock` | — |
 | `HtmlBlock` | `string RawHtml` |
-| `ImageBlock` | `string Url`, `string Alt`, `string Title`（独占段落的图片提升而来） |
+| `LinkInline`（`IsImage == true`） | `string Url`, `string Title`, 子节点 Alt 文本（与文本统一作为行内节点） |
 | `MathBlock` | `string Content`, `bool IsOpen` |
 | `CustomBlock` | `string CustomKind`, `string RawSource`, `Children`, `object Payload`（自定义 Markdig 扩展的落点） |
 
@@ -166,7 +166,7 @@ MarkdownView.Update()             [主线程，每帧最多一次]
 - 内置方言开关（默认 GFM 核心集）：`PipeTables = true`、`TaskLists = true`、`Strikethrough/EmphasisExtras = true`、`AutoLinks = true`、`Mathematics = true`；`UsePreciseSourceLocation()` 始终开启。
 - `Action<MarkdownPipelineBuilder> ConfigurePipeline`：扩展点，plugin 可添加 Markdig 扩展（例如 CustomContainers、Footnotes、Abbreviations、自定义块解析器）；需要与之对应的 `IMarkdigNodeMapper` 把自定义 AST 节点映射为 `CustomBlock` / `CustomInline`。
 - `IReadOnlyList<IMarkdigBlockMapper> BlockMappers` / `IMarkdigInlineMapper InlineMappers`：转换自定义 Markdig 节点。
-- `bool PromoteStandaloneImage = true`：段落中仅含一张图片（可带空白/换行）时提升为 `ImageBlock`。
+- 图片不再提升为独立块；所有图片保留为行内 `LinkInline`，由运行时 `MarkdownInlineFlow` 统一分段渲染。
 - 未知/未映射的块与行内不会崩：块降级为 `HtmlBlock` 风格原文文本（`CustomBlock`，`CustomKind = "unsupported"`），行内降级为文本。
 
 映射规则：
@@ -374,7 +374,7 @@ public abstract class MarkdownBlockView : MonoBehaviour {
 | List | `ListBlockView` | 每个 `ListItemBlock` 一行：符号列 TMP + 内容 `BlockViewCollection`；有序/无序/嵌套/紧凑与宽松；任务列表勾选框（Image + 勾选标记，主题配置字符/颜色，默认勾选框用主题配置的 Sprite，无则用文本字符） |
 | CodeBlock | `CodeBlockView` | 背景 Image、可选头部（语言标签 + 复制按钮）、代码 TMP（`<noparse>`）；支持 `IMarkdownSyntaxHighlighter` 同步/异步着色（默认单色）；`IsOpen` 时头部操作禁用/淡显；等宽字体取主题；可按主题设置最大高度 + 内部滚动（默认不限制） |
 | Table | `MarkdownTableView` | 见 §7.7 |
-| ImageBlock | `ImageBlockView` | 异步加载（见 §7.8）；占位/加载中/失败状态；按 max-width 与图片宽高比布局；居中/左对齐；请求重布局 |
+| 行内图片（`LinkInline.IsImage`） | `MarkdownImageView`（由 `MarkdownInlineFlow` 管理） | 异步加载（见 §7.8）；占位/加载中/失败状态；按 max-width / inlineMaxWidth 与图片宽高比布局；支持 NewLine/InPlace；请求重布局 |
 | ThematicBreak | `ThematicBreakView` | Image 细线 + 上下间距 |
 | HtmlBlock | `HtmlBlockView` | 默认纯文本显示原始 HTML（`<noparse>` + html 主题）；可被自定义渲染器替换 |
 | MathBlock | `MathBlockView` | 默认等宽/文本显示原始公式 + 可选异步扩展点；示例插件可替换为真实渲染 |
@@ -429,7 +429,7 @@ public abstract class MarkdownBlockView : MonoBehaviour {
   2. `OnActivateAsync(ct)` 中调用服务并 `await`；回调在 Unity 主线程执行（默认使用 Unity 的 SynchronizationContext；若 loader 在线程池完成，`RunAsync` 内部切回主线程：默认由 loader 保证或通过 `ctx.View` 的同步上下文调度，实现用 `TaskCompletionSource` + `MarkdownView` 每帧泵，避免依赖 SynchronizationContext 的平台差异）；
   3. 成功且 CTS 未取消、视图仍是同一节点指纹时应用结果（设置 Sprite/文本/高度）并 `RequestRelayout()`；失败显示主题化错误状态；取消/丢弃不报错。
   4. `OnRecycled`/新 `Bind` 取消旧 CTS。
-- 默认真实用例：`ImageBlockView` 异步加载图片 → 占位（默认按 `DefaultAspectRatio` 预留高度或 0）→ 加载中（背景/文案）→ 成功显示（`Image` 按 max-width 与 Sprite 比例计算尺寸，支持圆角/Mask）或失败（显示错误文案/alt）；点击可选回调。表格滑动窗口不需要异步，但单元格里的行内图片按文本占位。`CodeBlockView` 的高亮通过可选 `IMarkdownSyntaxHighlighter`（可异步返回着色文本）；数学/图表等自定义视图直接复用 `RunAsync` 与 `RequestRelayout`。
+- 默认真实用例：`MarkdownImageView` 异步加载行内图片 → 占位（按 `DefaultAspectRatio` 或缓存宽高比预留高度）→ 加载中（背景/文案）→ 成功显示（`Image` 按 maxWidth / inlineMaxWidth 与 Sprite 比例计算尺寸）或失败（显示错误文案）；段落、标题与表格单元格（含滑动窗口单元格）均可渲染行内图片。`CodeBlockView` 的高亮通过可选 `IMarkdownSyntaxHighlighter`（可异步返回着色文本）；数学/图表等自定义视图直接复用 `RunAsync` 与 `RequestRelayout`。
 
 ### 7.9 插件（`Runtime/Plugins`）
 

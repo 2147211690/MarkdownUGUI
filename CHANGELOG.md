@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.0 (2027-01-01)
+
+### Added
+
+- Unified inline image rendering: every image stays an inline `LinkInline` node; paragraphs, headings, list items,
+  quotes and table cells use `MarkdownInlineFlow` to split text runs and image runs in original order. Each image is
+  loaded asynchronously by `MarkdownImageView` and participates in per-image measurement and relayout.
+- `MarkdownImageTheme.inlineLayout` (`InlineImageLayoutMode.NewLine` default: break line and render image on its own
+  row; `InPlace`: render at the original position flowing with text) and `MarkdownImageTheme.inlineMaxWidth` to cap
+  inline image width/area.
+- Table cell image rendering via `MarkdownTableTheme.image` (`enabled`, `preferredWidth`, `marginTop/marginBottom`),
+  for both inline tables and row-virtualized scroll-window tables, including async row-height/column-width updates.
+- `MarkdownInputField` demo input keeps newlines when pasting CRLF/CR clipboard text.
+
+### Changed
+
+- Removed the `ImageBlock` model, parser promotion (`PromoteStandaloneImage`) and `ImageBlockView`; images are now
+  treated uniformly as inline-level content. Mixed text/image content no longer falls back to `[image: alt]`
+  placeholders unless table image rendering is disabled.
+- `ImageBlockView` replaced by inline `MarkdownImageView` based on shared `MarkdownImageMetrics` aspect cache and
+  measurement logic.
+
 ## 1.0.1 (2027-01-01)
 
 ### Fixed

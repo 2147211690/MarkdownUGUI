@@ -10,8 +10,8 @@
 - **流式渲染**：任意线程 `Push` / `Complete`；入口合并、后台单线程解析（单飞 + 脏标跳过中间版本）、不可变快照、块级稳定 key/指纹 diff、视图复用、未闭合语法尾修复、`StreamPacer` 平滑节奏、可选跟随尾部与流式光标。
 - **所有元素可替换 / 可扩展**：块级 `IMarkdownBlockRenderer<T>`、行内 `IMarkdownInlineRenderer<T>`、按围栏语言替换 `RegisterFence`、按 `ElementKey` 注册、fallback 渲染器；不修改库代码即可新增元素。
 - **主题体系**：`MarkdownTheme`（ScriptableObject）+ 可序列化 `MarkdownElementTheme` 模块；提供完整默认实现；自定义元素主题可继承内置模块或 `MarkdownElementTheme`，在自定义主题子类 `EnsureDefaults()` 中 `RegisterElement` 或用 `theme.Set<T>()` 注册。
-- **表格滑动窗口**：默认表格渲染器在表格超过行/列/高度阈值或水平放不下时，自动把表格放进**文档内的有界滑动窗口**（不是弹窗）：表头吸顶、横纵滚动条、行虚拟化、滚轮转发；表头/表内容文字布局、颜色、字号、内边距、对齐、边框、滚动条全部由 `MarkdownTableTheme` 配置。
-- **异步元素**：`IMarkdownAssetLoader` + 视图异步生命周期（取消、重绑定校验、完成后主线程应用并重新布局）；图片块默认异步加载；图表/公式/高亮等自定义块可直接复用 `RunAsync`。
+- **表格滑动窗口**：仅当表格实际渲染高度超过 `maxHeight` 或宽度超出可渲染宽度时，才自动把表格放进**文档内的有界滑动窗口**（不是弹窗）：表头吸顶、横纵滚动条、行虚拟化、滚轮转发；表头/表内容文字布局、颜色、字号、内边距、对齐、边框、滚动条全部由 `MarkdownTableTheme` 配置。能完整放下的表格保持内联，不创建嵌套滚动窗口。
+- **统一的行内图片与异步元素**：图片保持为行内 `LinkInline` 节点，不再提升为独立图片块；段落、标题、列表、引用与表格单元格统一由 `MarkdownInlineFlow` 分段渲染文本和图片，每张图片由 `MarkdownImageView` 异步加载并独立测量/重布局；`Image.inlineLayout` 支持“每遇到图片就换行渲染”（默认）或“渲染到原地与文本流式排列”，`Image.inlineMaxWidth` 限制图片面积；`IMarkdownAssetLoader` 具备取消与重绑定版本守卫，图表/公式/高亮等自定义块可复用 `RunAsync`。
 - **高解耦**：`MarkdownUGUI.Core` 不依赖 UnityEngine；`MarkdownUGUI.Runtime` 通过 `MarkdownRenderContext` 注入全部服务与注册表；`IMarkdownPlugin` 打包解析扩展 + 渲染器 + 服务 + 主题默认值。
 
 ## 依赖与准备
@@ -63,8 +63,8 @@ Assets/MarkdownUGUI/
   Runtime/            MarkdownUGUI.Runtime.asmdef (TMP + UGUI)
     Theme/            MarkdownTheme 与全部元素主题模块
     Rendering/        MarkdownView 相关：Registry、Context、BlockViewCollection、BlockView 基类与池
-      Inline/         富文本行内管线与默认行内渲染器
-      Blocks/         段落、标题、引用、列表、代码块、图片、分割线、HTML、数学、Fallback
+      Inline/         富文本行内管线、MarkdownInlineFlow、MarkdownImageView、MarkdownImageMetrics 与默认行内渲染器
+      Blocks/         段落、标题、引用、列表、代码块、分割线、HTML、数学、Fallback
       Table/          TableMeasure、TableLayoutBuilder、MarkdownTableView、TableScrollWindowView
     Services/         资源加载、链接、剪贴板、高亮、测量、日志接口与默认实现
     Plugins/          IMarkdownPlugin / MarkdownPluginBuilder
@@ -82,10 +82,18 @@ theme.Text.fontSize = 16;
 theme.Inline.linkColor = Color.blue;
 theme.Table.scrollWindow.maxHeight = 320;
 
+// 行内图片：NewLine（默认，每遇到图就换行）或 InPlace（在原始位置与文本流式排列）
+theme.Image.inlineLayout = InlineImageLayoutMode.NewLine;
+theme.Image.inlineMaxWidth = 240f;          // 0 表示沿用 maxWidth / 可用宽度
+theme.Table.image.enabled = true;            // 表格单元格图片
+theme.Table.image.preferredWidth = 160f;     // 单元格图片参与列宽计算的期望宽度
+theme.Table.image.marginTop = 2f;
+theme.Table.image.marginBottom = 2f;
+
 // 直接挂在资产的 Theme 字段，或代码 view.Theme = theme
 ```
 
-主题模块：`DocumentTheme`（内边距/最大宽度/背景）、`Text`、`Heading`（H1–H6 独立字号/颜色/对齐/上下间距）、`Inline`（粗体/斜体/删除线/行内代码/链接/行内 HTML/行内数学）、`Paragraph`、`Quote`、`List`（符号、有序格式、缩进、任务勾选框）、`CodeBlock`（背景/边框/内边距/头部/复制按钮/代码字体与配色）、`Table`、`Image`、`Rule`、`Html`、`Streaming`（光标/闪烁/跟随尾部）、`Spacing`。
+主题模块：`DocumentTheme`（内边距/最大宽度/背景）、`Text`、`Heading`（H1–H6 独立字号/颜色/对齐/上下间距）、`Inline`（粗体/斜体/删除线/行内代码/链接/行内 HTML/行内数学）、`Paragraph`、`Quote`、`List`（符号、有序格式、缩进、任务勾选框）、`CodeBlock`（背景/边框/内边距/头部/复制按钮/代码字体与配色）、`Table`（含 `Table.image` 表格图片设置）、`Image`（含 `inlineLayout` / `inlineMaxWidth` / `maxWidth` / `maxHeight` / 占位与标题样式）、`Rule`、`Html`、`Streaming`（光标/闪烁/跟随尾部）、`Spacing`。
 
 修改主题字段后调用 `theme.NotifyChanged()`（或重新赋 `view.Theme`）即可让现有视图重新套用主题并重排。
 
@@ -193,6 +201,17 @@ public interface IMarkdownAssetLoader
 view.Context.Assets = new MyAssetLoader();       // 例如 Addressables / 本地缓存 / 模拟延迟
 ```
 
+图片统一按行内元素渲染（不再存在独立的 `ImageBlock` / 图片块提升逻辑）：
+
+- 解析层所有图片都保持为行内 `LinkInline`（`IsImage == true`），与文本处于同一行内流；`MarkdownInlineFlow` 将段落/标题/表格单元格的行内内容拆分为文本段和图片段，按原始顺序布局。图片与文字混排时不再降级成 `[image: alt]` 占位链接。
+- 每张图片由 `MarkdownImageView` 独立异步加载，加载完成/失败会向上触发所属段落或表格重布局；流式更新只重绑变化的文本段，未变化的图片行不会重复请求。
+- 布局与尺寸由 `MarkdownImageTheme` 控制：
+  - `inlineLayout = InlineImageLayoutMode.NewLine`（默认）：每遇到图片就换行，图片独占一行渲染。
+  - `inlineLayout = InlineImageLayoutMode.InPlace`：渲染到原始位置，与相邻文本同行流式排列，放不下时自动换行。
+  - `inlineMaxWidth`：限制行内图片的最大宽度（0 表示沿用 `maxWidth` / 可用宽度），同时仍受 `maxWidth`、`maxHeight` 约束，用于限制图片面积。
+- 表格单元格图片使用同一套行内流：`MarkdownTableTheme.image.enabled` 控制是否渲染；`preferredWidth` 是参与列宽计算的期望宽度；`marginTop` / `marginBottom` 控制边距。关闭时单元格回退为 `[image: alt]` 占位文本。
+- 图片段由 `MarkdownImageView` 渲染；如需完全自定义图片元素，可替换 `ParagraphBlockView` / `MarkdownTableView` 或通过自定义主题/插件扩展。
+
 自定义异步块视图在 `OnActivateAsync(CancellationToken ct)` 中调用基类 `RunAsync`：
 
 ```csharp
@@ -218,6 +237,7 @@ protected override void OnActivateAsync(CancellationToken ct)
   - 窗口：`maxHeight`、`maxWidth`、`marginTop/Bottom`、`padding`、`backgroundColor`、`borderColor`、`borderWidth`
   - 吸顶与滚动条：`stickyHeader`、`stickyHeaderDivider`；`verticalScrollbar` / `horizontalScrollbar`（`size`、`trackColor`、`handleColor`、`autoHide`、`spacing`）
   - 虚拟化与其他：`virtualizationEnabled`、`virtualizationBufferRows`、`wheelScrollEnabled`、`showSizeLabel`、`sizeLabelFormat`、`sizeLabelColor`、`sizeLabelFontSize`、`sizeLabelHeight`
+- 单元格图片：`image.enabled`、`image.preferredWidth`、`image.marginTop/marginBottom`；支持异步加载后重算行高/列宽、内联表格与滑动窗口两种模式、以及行虚拟化。
 - 表头 `header`（`backgroundColor`、`textColor`、`fontSize`、`fontStyle`、`horizontalAlignment`、`verticalAlignment`、`horizontalPadding`、`verticalPadding`、`lineSpacing`、`minHeight`）与表内容 `body`（`backgroundColor`、`useAlternatingRows`、`alternateRowBackgroundColor`、`textColor`、`fontSize`、`fontStyle`、`horizontalAlignment`、`verticalAlignment`、`horizontalPadding`、`verticalPadding`、`lineSpacing`）分别配置。
 - 列宽：`widthMode`（Auto/Equal）、`expandToFillWidth`、`minColumnWidth`、`maxColumnWidth`、`respectMarkdownAlignment`（是否按 Markdown `:---:` 对齐覆盖主题对齐）、`borderColor/Width`、`columnDividerWidth`、`rowDividerWidth`。
 
@@ -249,4 +269,4 @@ Push(delta) / Complete()                [任意线程]
 
 - 演示场景：用编辑器菜单 `MarkdownUGUI > Create Demo Scene` 生成 `Assets/MarkdownUGUI.Demo/Scenes/MarkdownDemo.unity`，进入 Play 模式即可看到流式渲染、Callout 插件、代码块、小表格、大表格滑动窗口与异步图片。
 - EditMode 测试：`Assets/MarkdownUGUI.Tests/EditMode`（Core 解析/尾修复/节奏器/流式/diff、主题、Registry、表格列宽算法）。
-- PlayMode 测试：`Assets/MarkdownUGUI.Tests/PlayMode/RenderingTests.cs`（基础块渲染、流式、代码块复制、异步图片、表格内联/滑动窗口/溢出/虚拟化）。
+- PlayMode 测试：`Assets/MarkdownUGUI.Tests/PlayMode/RenderingTests.cs`（基础块渲染、流式、代码块复制、行内图片 NewLine/InPlace 与最大宽度、表格/滑动窗口单元格异步图片、表格内联/滑动窗口/溢出/虚拟化）。

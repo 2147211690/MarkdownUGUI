@@ -138,6 +138,29 @@ namespace MarkdownUGUI.Tests.Runtime
             Assert.IsTrue(window.stickyHeader);
             Assert.IsTrue(window.virtualizationEnabled);
             Assert.Greater(window.maxHeight, 0f);
+            Assert.IsNotNull(table.image);
+            Assert.IsTrue(table.image.enabled);
+            Assert.Greater(table.image.preferredWidth, 0f);
+        }
+
+        [Test]
+        public void ImageThemeContainsInlineLayoutSettingsAndResetsThem()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            Assert.AreEqual(InlineImageLayoutMode.NewLine, theme.Image.inlineLayout);
+            Assert.AreEqual(0f, theme.Image.inlineMaxWidth);
+
+            theme.Image.inlineLayout = InlineImageLayoutMode.InPlace;
+            theme.Image.inlineMaxWidth = 120f;
+            theme.Image.ResetToDefaults();
+            Assert.AreEqual(InlineImageLayoutMode.NewLine, theme.Image.inlineLayout);
+            Assert.AreEqual(0f, theme.Image.inlineMaxWidth);
+
+            theme.Table.image.preferredWidth = 999f;
+            theme.Table.image.enabled = false;
+            theme.Table.ResetToDefaults();
+            Assert.IsTrue(theme.Table.image.enabled);
+            Assert.Greater(theme.Table.image.preferredWidth, 0f);
         }
     }
 }

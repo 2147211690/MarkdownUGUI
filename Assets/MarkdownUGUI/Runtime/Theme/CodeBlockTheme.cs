@@ -96,6 +96,18 @@ namespace MarkdownUGUI.Theme
         public Color captionColor = MarkdownPalette.MutedText;
         public float captionFontSize = 12f;
 
+        /// <summary>
+        /// How images embedded in inline content (paragraphs, headings and table cells) are laid out.
+        /// NewLine puts every image on its own line; InPlace flows text and images together, wrapping when needed.
+        /// </summary>
+        public InlineImageLayoutMode inlineLayout = InlineImageLayoutMode.NewLine;
+
+        /// <summary>
+        /// Maximum width for inline images (0 means follow <see cref="maxWidth"/> and the available width).
+        /// Bounds the image area for both NewLine and InPlace layouts.
+        /// </summary>
+        public float inlineMaxWidth = 0f;
+
         public override void ResetToDefaults()
         {
             maxWidth = 0f;
@@ -112,7 +124,17 @@ namespace MarkdownUGUI.Theme
             showCaption = false;
             captionColor = MarkdownPalette.MutedText;
             captionFontSize = 12f;
+            inlineLayout = InlineImageLayoutMode.NewLine;
+            inlineMaxWidth = 0f;
         }
+    }
+
+    public enum InlineImageLayoutMode
+    {
+        /// <summary>Break the line when an image is encountered and render the image on its own row.</summary>
+        NewLine = 0,
+        /// <summary>Render the image at its original position, flowing with adjacent text and wrapping as needed.</summary>
+        InPlace = 1,
     }
 
     public enum ImageAlignment

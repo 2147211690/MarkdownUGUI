@@ -27,7 +27,6 @@ namespace MarkdownUGUI.Core.Parsing
         public bool EmphasisExtras { get; set; } = true;
         public bool AutoLinks { get; set; } = true;
         public bool Mathematics { get; set; } = true;
-        public bool PromoteStandaloneImage { get; set; } = true;
 
         /// <summary>Extra pipeline configuration (e.g. UseCustomContainers) applied after built-in switches.</summary>
         public Action<MarkdownPipelineBuilder> ConfigurePipeline { get; set; }
@@ -46,7 +45,6 @@ namespace MarkdownUGUI.Core.Parsing
                 EmphasisExtras = EmphasisExtras,
                 AutoLinks = AutoLinks,
                 Mathematics = Mathematics,
-                PromoteStandaloneImage = PromoteStandaloneImage,
                 ConfigurePipeline = ConfigurePipeline,
             };
             copy.BlockMappers.AddRange(BlockMappers);

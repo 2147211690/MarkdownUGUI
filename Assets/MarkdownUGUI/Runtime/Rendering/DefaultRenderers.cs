@@ -15,7 +15,6 @@ namespace MarkdownUGUI.Rendering
             registry.Register<ListBlock>(new TypedBlockRenderer<ListBlock, ListBlockView>("block:list"));
             registry.Register<CodeBlock>(new TypedBlockRenderer<CodeBlock, CodeBlockView>("block:code"));
             registry.Register<TableBlock>(new TypedBlockRenderer<TableBlock, MarkdownTableView>("block:table"));
-            registry.Register<ImageBlock>(new TypedBlockRenderer<ImageBlock, ImageBlockView>("block:image"));
             registry.Register<ThematicBreakBlock>(new TypedBlockRenderer<ThematicBreakBlock, RuleBlockView>("block:rule"));
             registry.Register<HtmlBlock>(new TypedBlockRenderer<HtmlBlock, HtmlBlockView>("block:html"));
             registry.Register<MathBlock>(new TypedBlockRenderer<MathBlock, MathBlockView>("block:math"));

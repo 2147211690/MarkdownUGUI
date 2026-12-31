@@ -341,9 +341,13 @@ namespace MarkdownUGUI.Tests.PlayMode
             var loader = new MockLoader();
             view.Context.Assets = loader;
             view.SetMarkdown("before\n\n![alt text](mock://img)\n\nafter");
-            yield return WaitUntil(() => view.BlockViews.Count == 3 && view.BlockViews[1] is ImageBlockView, 120, "image block");
-
-            var imageView = (ImageBlockView)view.BlockViews[1];
+            MarkdownImageView imageView = null;
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 3 || !(view.BlockViews[1] is ParagraphBlockView paragraph)) return false;
+                imageView = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+                return imageView != null;
+            }, 120, "paragraph inline image");
             yield return WaitUntil(() => imageView.Rect.sizeDelta.y > 0f, 120, "placeholder height");
             var placeholderHeight = imageView.Rect.sizeDelta.y;
             Assert.Greater(placeholderHeight, 40f);
@@ -370,14 +374,254 @@ namespace MarkdownUGUI.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator InlineParagraphImageRendersOnOwnLineByDefault()
+        {
+            var view = CreateView();
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("before ![pic](mock://inline) after");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView)) return false;
+                var image = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://inline");
+            }, 180, "paragraph inline image row");
+
+            var paragraph = view.BlockViews[0];
+            var imageView = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://inline", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite) return imageView.Rect.sizeDelta.y > 0f;
+                }
+                return false;
+            }, 180, "inline image sprite");
+            yield return null;
+
+            TextMeshProUGUI before = null;
+            TextMeshProUGUI after = null;
+            var texts = paragraph.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (var i = 0; i < texts.Length; i++)
+            {
+                if (!texts[i].enabled || !texts[i].gameObject.activeInHierarchy) continue;
+                if (texts[i].text.Contains("before")) before = texts[i];
+                if (texts[i].text.Contains("after")) after = texts[i];
+            }
+            Assert.IsNotNull(before, "text before image");
+            Assert.IsNotNull(after, "text after image");
+            Assert.IsFalse(FindAllText(paragraph.gameObject).Contains("[image:"));
+            // NewLine mode: before, image and after occupy consecutive vertical rows.
+            Assert.Less(imageView.Rect.anchoredPosition.y, before.rectTransform.anchoredPosition.y - 1f);
+            Assert.Less(after.rectTransform.anchoredPosition.y, imageView.Rect.anchoredPosition.y - 1f);
+        }
+
+        [UnityTest]
+        public IEnumerator InlineParagraphImageInPlaceUsesMaxWidthAndSharesLine()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Image.inlineLayout = InlineImageLayoutMode.InPlace;
+            theme.Image.inlineMaxWidth = 80f;
+            var view = CreateView(theme);
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("before ![pic](mock://inplace) after");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView)) return false;
+                var image = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://inplace");
+            }, 180, "in-place image row");
+
+            var paragraph = view.BlockViews[0];
+            var imageView = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://inplace", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite) return true;
+                }
+                return false;
+            }, 180, "in-place sprite");
+            yield return null;
+
+            TextMeshProUGUI before = null;
+            TextMeshProUGUI after = null;
+            var texts = paragraph.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (var i = 0; i < texts.Length; i++)
+            {
+                if (!texts[i].enabled || !texts[i].gameObject.activeInHierarchy) continue;
+                if (texts[i].text.Contains("before")) before = texts[i];
+                if (texts[i].text.Contains("after")) after = texts[i];
+            }
+            Assert.IsNotNull(before);
+            Assert.IsNotNull(after);
+            Assert.LessOrEqual(imageView.Rect.sizeDelta.x, 80.5f, "inlineMaxWidth caps image width");
+            Assert.Greater(imageView.Rect.anchoredPosition.x, before.rectTransform.anchoredPosition.x + 1f);
+            Assert.Greater(after.rectTransform.anchoredPosition.x, imageView.Rect.anchoredPosition.x + 1f);
+            Assert.AreEqual(before.rectTransform.anchoredPosition.y, imageView.Rect.anchoredPosition.y, 1.5f,
+                "in-place image shares the text line vertically");
+            Assert.AreEqual(before.rectTransform.anchoredPosition.y, after.rectTransform.anchoredPosition.y, 1.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator TableCellRendersInlineImageAndRelayoutsAfterLoad()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Table.scrollWindow.maxHeight = 1000f;
+            var view = CreateView(theme);
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("| Name | Pic |\n|---|---|\n| Text | ![cell](mock://cell) |\n| More | plain |");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is MarkdownTableView table)) return false;
+                var image = table.GetComponentInChildren<MarkdownImageView>(true);
+                return table.LastLayout != null && table.LastLayout.RowCount == 3
+                    && image != null && image.Rect.sizeDelta.y > 0f
+                    && loader.Pending.ContainsKey("mock://cell");
+            }, 240, "table cell image placeholder");
+            yield return null;
+
+            var tableView = (MarkdownTableView)view.BlockViews[0];
+            var imageView = tableView.GetComponentInChildren<MarkdownImageView>(true);
+            var heightBefore = tableView.LastLayout.RowHeights[1];
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://cell", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite) return true;
+                }
+                return false;
+            }, 240, "table cell image sprite");
+            yield return WaitUntil(() => Mathf.Abs(tableView.LastLayout.RowHeights[1] - heightBefore) > 1f,
+                240, "table row height updates after image aspect known");
+            yield return null;
+
+            StringAssert.Contains("Text", FindAllText(tableView.gameObject));
+            StringAssert.Contains("plain", FindAllText(tableView.gameObject));
+            Assert.IsFalse(FindAllText(tableView.gameObject).Contains("[image:"));
+            Assert.IsFalse(tableView.IsScrollWindowMode);
+            Assert.LessOrEqual(imageView.Rect.sizeDelta.x, tableView.LastLayout.ColumnWidths[1] + 0.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator StreamingParagraphInlineImageKeepsImageRowAcrossUpdates()
+        {
+            var view = CreateView();
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.Push("before ![pic](mock://streamimg)");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView)) return false;
+                var image = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://streamimg");
+            }, 240, "streamed paragraph image row");
+
+            var paragraph = view.BlockViews[0];
+            var firstImage = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://streamimg", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = firstImage.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite) return true;
+                }
+                return false;
+            }, 240, "streamed image loaded");
+
+            view.Push(" after");
+            view.Complete();
+            yield return WaitUntil(() =>
+                !view.IsStreaming && view.BlockViews.Count == 1
+                && FindAllText(view.BlockViews[0].gameObject).Contains("after"), 240, "stream tail after image");
+            yield return null;
+
+            var secondImage = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+            Assert.AreSame(firstImage, secondImage, "streaming text updates must reuse the image row");
+            StringAssert.Contains("before", FindAllText(view.BlockViews[0].gameObject));
+            StringAssert.Contains("after", FindAllText(view.BlockViews[0].gameObject));
+        }
+
+        [UnityTest]
+        public IEnumerator TableScrollWindowCellRendersImageAsync()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Table.scrollWindow.maxHeight = 100f;
+            var view = CreateView(theme);
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            var sb = new StringBuilder();
+            sb.Append("| Name | Pic |\n|---|---|\n");
+            sb.Append("| row0 | ![win](mock://winimg) |\n");
+            for (var i = 1; i < 8; i++)
+            {
+                sb.Append("| row").Append(i).Append(" | plain |\n");
+            }
+            view.SetMarkdown(sb.ToString());
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is MarkdownTableView table)) return false;
+                if (!table.IsScrollWindowMode || table.ScrollWindow == null) return false;
+                var image = table.ScrollWindow.Root.GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://winimg");
+            }, 300, "scroll window image placeholder");
+            yield return null;
+
+            var tableView = (MarkdownTableView)view.BlockViews[0];
+            var imageView = tableView.ScrollWindow.Root.GetComponentInChildren<MarkdownImageView>(true);
+            var rowHeightBefore = tableView.LastLayout.RowHeights[1];
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://winimg", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite) return true;
+                }
+                return false;
+            }, 240, "scroll window image sprite");
+            yield return WaitUntil(() => Mathf.Abs(tableView.LastLayout.RowHeights[1] - rowHeightBefore) > 1f,
+                240, "scroll window row height updates");
+            yield return null;
+
+            Assert.IsTrue(tableView.IsScrollWindowMode);
+            Assert.IsTrue(tableView.ScrollWindow.VerticalOverflow);
+            Assert.IsNotNull(imageView);
+        }
+
+        [UnityTest]
         public IEnumerator AsyncImageFailureShowsFallback()
         {
             var view = CreateView();
             var loader = new MockLoader();
             view.Context.Assets = loader;
             view.SetMarkdown("![broken](mock://bad)");
-            yield return WaitUntil(() => view.BlockViews.Count == 1 && view.BlockViews[0] is ImageBlockView, 120, "image block");
-            var imageView = (ImageBlockView)view.BlockViews[0];
+            MarkdownImageView imageView = null;
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView paragraph)) return false;
+                imageView = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+                return imageView != null;
+            }, 120, "paragraph inline image");
             yield return null;
             loader.Fail("mock://bad", new Exception("network down"));
             yield return WaitUntil(() => FindAllText(imageView.gameObject).Contains("unavailable") || FindAllText(imageView.gameObject).Contains("network down"), 180, "error text");

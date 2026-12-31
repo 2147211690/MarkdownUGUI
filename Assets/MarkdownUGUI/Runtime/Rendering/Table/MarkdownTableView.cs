@@ -16,9 +16,11 @@ namespace MarkdownUGUI.Rendering
         private RectTransform _inlineRoot;
         private readonly List<Image> _inlineRowBackgrounds = new List<Image>();
         private readonly List<TextMeshProUGUI> _inlineCells = new List<TextMeshProUGUI>();
+        private readonly List<MarkdownInlineFlow> _inlineFlows = new List<MarkdownInlineFlow>();
         private readonly List<Image> _inlineLines = new List<Image>();
         private int _bgCursor;
         private int _cellCursor;
+        private int _flowCursor;
         private int _lineCursor;
         private TableScrollWindowView _scrollWindow;
         private TableLayoutData _lastLayout;
@@ -161,12 +163,14 @@ namespace MarkdownUGUI.Rendering
             MarkdownUi.PlaceTopLeft(_inlineRoot, 0f, theme.marginTop, Mathf.Max(1f, layout.TableWidth), Mathf.Max(0f, layout.TableHeight));
             _bgCursor = 0;
             _cellCursor = 0;
+            _flowCursor = 0;
             _lineCursor = 0;
 
             if (layout.ColumnCount <= 0 || layout.RowCount <= 0)
             {
                 HideUnusedImages(_inlineRowBackgrounds, _bgCursor);
                 HideUnusedTexts(_inlineCells, _cellCursor);
+                HideUnusedFlows(_inlineFlows, _flowCursor);
                 HideUnusedImages(_inlineLines, _lineCursor);
                 return;
             }
@@ -201,6 +205,21 @@ namespace MarkdownUGUI.Rendering
                     }
                     var hpad = TableRendering.ResolveCellHorizontalPadding(isHeader, context);
                     var vpad = TableRendering.ResolveCellVerticalPadding(isHeader, context);
+                    if (ShouldUseFlowCell(cell, theme))
+                    {
+                        var flow = NextInlineFlow();
+                        var flowStyle = MarkdownInlineFlowStyle.ForTableCell(context, isHeader, layout.Alignments[cell.Column]);
+                        flow.SetContent(cell.Segments, context, flowStyle);
+                        var innerWidth = Mathf.Max(0f, cellWidth - hpad * 2f);
+                        var innerHeight = Mathf.Max(0f, rowHeight - vpad * 2f);
+                        flow.Measure(innerWidth, context);
+                        MarkdownUi.PlaceTopLeft(flow.Root,
+                            layout.ColumnX[cell.Column] + hpad,
+                            rowY + vpad,
+                            innerWidth,
+                            innerHeight);
+                        continue;
+                    }
                     var text = NextInlineCell();
                     TableRendering.ApplyCellStyle(text, isHeader, layout.Alignments[cell.Column], context);
                     TableRendering.ApplyCellContent(text, cell, context);
@@ -255,7 +274,31 @@ namespace MarkdownUGUI.Rendering
 
             HideUnusedImages(_inlineRowBackgrounds, _bgCursor);
             HideUnusedTexts(_inlineCells, _cellCursor);
+            HideUnusedFlows(_inlineFlows, _flowCursor);
             HideUnusedImages(_inlineLines, _lineCursor);
+        }
+
+        private static bool ShouldUseFlowCell(TableCellData cell, MarkdownTableTheme theme)
+        {
+            return cell != null && cell.HasImages && cell.Segments != null && cell.Segments.Count > 0
+                && theme != null && theme.image != null && theme.image.enabled;
+        }
+
+        private MarkdownInlineFlow NextInlineFlow()
+        {
+            MarkdownInlineFlow flow;
+            if (_flowCursor < _inlineFlows.Count)
+            {
+                flow = _inlineFlows[_flowCursor];
+            }
+            else
+            {
+                flow = new MarkdownInlineFlow(_inlineRoot, "CellFlow");
+                _inlineFlows.Add(flow);
+            }
+            _flowCursor++;
+            flow.Root.gameObject.SetActive(true);
+            return flow;
         }
 
         private Image NextInlineBackground()
@@ -335,6 +378,26 @@ namespace MarkdownUGUI.Rendering
             }
         }
 
+        private static void HideUnusedFlows(List<MarkdownInlineFlow> list, int from)
+        {
+            for (var i = from; i < list.Count; i++)
+            {
+                var flow = list[i];
+                if (flow == null)
+                {
+                    continue;
+                }
+                if (flow.RowCount > 0)
+                {
+                    flow.Clear();
+                }
+                if (flow.Root.gameObject.activeSelf)
+                {
+                    flow.Root.gameObject.SetActive(false);
+                }
+            }
+        }
+
         protected override void OnThemeChanged()
         {
             if (Node == null || Context == null)
@@ -346,6 +409,15 @@ namespace MarkdownUGUI.Rendering
 
         protected override void OnRecycled()
         {
+            for (var i = 0; i < _inlineFlows.Count; i++)
+            {
+                var flow = _inlineFlows[i];
+                if (flow != null)
+                {
+                    flow.Clear();
+                    flow.Root.gameObject.SetActive(false);
+                }
+            }
             if (_inlineRoot != null)
             {
                 _inlineRoot.gameObject.SetActive(false);

@@ -169,10 +169,6 @@ namespace MarkdownUGUI.Core.Parsing
             if (block is MdParagraphBlock paragraph)
             {
                 var inlines = paragraph.Inline != null ? MapInlines(paragraph.Inline) : Array.Empty<MarkdownInline>();
-                if (Options.PromoteStandaloneImage && TryPromoteImage(ToSourceSpan(paragraph), inlines, out var image))
-                {
-                    return image;
-                }
                 return new ParagraphBlock(ToSourceSpan(block), inlines);
             }
 
@@ -325,33 +321,6 @@ namespace MarkdownUGUI.Core.Parsing
             result.StableKey = paragraph.StableKey;
             result.Fingerprint = ComputeBlockFingerprint(result);
             return result;
-        }
-
-        private bool TryPromoteImage(SourceSpan paragraphSpan, MarkdownInline[] inlines, out ImageBlock image)
-        {
-            image = null;
-            LinkInline imageLink = null;
-            for (var i = 0; i < inlines.Length; i++)
-            {
-                var inline = inlines[i];
-                if (inline is TextInline text && string.IsNullOrWhiteSpace(text.Text))
-                {
-                    continue;
-                }
-                if (inline is LinkInline link && link.IsImage && imageLink == null)
-                {
-                    imageLink = link;
-                    continue;
-                }
-                return false;
-            }
-            if (imageLink == null)
-            {
-                return false;
-            }
-
-            image = new ImageBlock(paragraphSpan, imageLink.Url, FlattenPlainText(imageLink.Children), imageLink.Title);
-            return true;
         }
 
         public MarkdownInline[] MapInlines(ContainerInline container)
@@ -780,11 +749,6 @@ namespace MarkdownUGUI.Core.Parsing
                     break;
                 case HtmlBlock html:
                     fp.Add(html.RawHtml);
-                    break;
-                case ImageBlock image:
-                    fp.Add(image.Url);
-                    fp.Add(image.Alt);
-                    fp.Add(image.Title);
                     break;
                 case MathBlock math:
                     fp.Add(math.Content);

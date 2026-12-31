@@ -11,6 +11,8 @@ namespace MarkdownUGUI.Rendering
         private TextMeshProUGUI _text;
         private MarkdownLinkClickHandler _linkHandler;
         private Dictionary<string, MarkdownLinkTarget> _links;
+        private MarkdownInlineFlow _flow;
+        private bool _useFlow;
 
         private void EnsureComponents()
         {
@@ -35,11 +37,53 @@ namespace MarkdownUGUI.Rendering
             }
         }
 
+        private void EnsureFlow()
+        {
+            if (_flow == null)
+            {
+                _flow = new MarkdownInlineFlow(Rect, "ParagraphFlow");
+            }
+            _flow.Root.gameObject.SetActive(true);
+        }
+
         protected override void OnBind(MarkdownBlock node, MarkdownRenderContext context, bool isStreamingTail)
         {
             EnsureComponents();
-            ApplyStyle(context);
-            RenderContent(node, context);
+            var paragraph = (ParagraphBlock)node;
+            var segments = InlineFlowSegmenter.Split(paragraph.Inlines);
+            var hasImages = false;
+            for (var i = 0; i < segments.Count; i++)
+            {
+                if (segments[i].IsImage)
+                {
+                    hasImages = true;
+                    break;
+                }
+            }
+            if (hasImages)
+            {
+                _useFlow = true;
+                _text.enabled = false;
+                _text.text = string.Empty;
+                _text.raycastTarget = false;
+                _linkHandler.Clear();
+                _links = null;
+                EnsureFlow();
+                InlineFlowSegmenter.Prepare(segments, context, paragraph);
+                _flow.SetContent(segments, context, MarkdownInlineFlowStyle.FromTextTheme(context, context.Theme.Text));
+            }
+            else
+            {
+                _useFlow = false;
+                if (_flow != null)
+                {
+                    _flow.Clear();
+                    _flow.Root.gameObject.SetActive(false);
+                }
+                _text.enabled = true;
+                ApplyStyle(context);
+                RenderContent(paragraph, context);
+            }
         }
 
         private void ApplyStyle(MarkdownRenderContext context)
@@ -47,9 +91,8 @@ namespace MarkdownUGUI.Rendering
             MarkdownUi.ApplyTextTheme(_text, context.Theme.Text, context.Logger);
         }
 
-        private void RenderContent(MarkdownBlock node, MarkdownRenderContext context)
+        private void RenderContent(ParagraphBlock paragraph, MarkdownRenderContext context)
         {
-            var paragraph = (ParagraphBlock)node;
             var content = MarkdownInlinePipeline.Render(paragraph.Inlines, context, paragraph, out _links);
             _text.text = content;
             var hasLinks = _links != null && _links.Count > 0;
@@ -66,6 +109,20 @@ namespace MarkdownUGUI.Rendering
 
         public override float Measure(float width, MarkdownRenderContext context)
         {
+            if (_useFlow)
+            {
+                var flowHeight = 0f;
+                if (_flow != null)
+                {
+                    flowHeight = _flow.Measure(width, context);
+                    if (float.IsNaN(flowHeight) || flowHeight < 0f)
+                    {
+                        flowHeight = 0f;
+                    }
+                    MarkdownUi.PlaceTopLeft(_flow.Root, 0f, 0f, width, flowHeight);
+                }
+                return flowHeight + context.Theme.Paragraph.spacingAfter;
+            }
             if (_text == null)
             {
                 return 0f;
@@ -80,23 +137,49 @@ namespace MarkdownUGUI.Rendering
 
         protected override void OnThemeChanged()
         {
-            if (_text == null || Node == null || Context == null)
+            if (Node == null || Context == null)
+            {
+                return;
+            }
+            if (_useFlow)
+            {
+                if (_text != null)
+                {
+                    _text.enabled = false;
+                }
+                if (_flow != null && Node is ParagraphBlock paragraph)
+                {
+                    var segments = InlineFlowSegmenter.Split(paragraph.Inlines);
+                    InlineFlowSegmenter.Prepare(segments, Context, paragraph);
+                    _flow.SetContent(segments, Context, MarkdownInlineFlowStyle.FromTextTheme(Context, Context.Theme.Text));
+                }
+                RequestRelayout();
+                return;
+            }
+            if (_text == null)
             {
                 return;
             }
             ApplyStyle(Context);
-            RenderContent(Node, Context);
+            RenderContent((ParagraphBlock)Node, Context);
             RequestRelayout();
         }
 
         protected override void OnRecycled()
         {
+            _useFlow = false;
+            if (_flow != null)
+            {
+                _flow.Clear();
+                _flow.Root.gameObject.SetActive(false);
+            }
             if (_linkHandler != null)
             {
                 _linkHandler.Clear();
             }
             if (_text != null)
             {
+                _text.enabled = true;
                 _text.text = string.Empty;
                 _text.raycastTarget = false;
             }
@@ -109,6 +192,8 @@ namespace MarkdownUGUI.Rendering
         private TextMeshProUGUI _text;
         private MarkdownLinkClickHandler _linkHandler;
         private Dictionary<string, MarkdownLinkTarget> _links;
+        private MarkdownInlineFlow _flow;
+        private bool _useFlow;
 
         private void EnsureComponents()
         {
@@ -133,17 +218,13 @@ namespace MarkdownUGUI.Rendering
             }
         }
 
-        private HeadingLevelStyle GetStyle()
+        private void EnsureFlow()
         {
-            var level = Node is HeadingBlock heading ? Mathf.Clamp(heading.Level, 1, 6) : 1;
-            return Context.Theme.Heading.GetLevelStyle(level);
-        }
-
-        protected override void OnBind(MarkdownBlock node, MarkdownRenderContext context, bool isStreamingTail)
-        {
-            EnsureComponents();
-            ApplyStyle(context);
-            RenderContent(node, context);
+            if (_flow == null)
+            {
+                _flow = new MarkdownInlineFlow(Rect, "HeadingFlow");
+            }
+            _flow.Root.gameObject.SetActive(true);
         }
 
         private void ApplyStyle(MarkdownRenderContext context)
@@ -161,9 +242,8 @@ namespace MarkdownUGUI.Rendering
                 wrapOverride: true);
         }
 
-        private void RenderContent(MarkdownBlock node, MarkdownRenderContext context)
+        private void RenderContent(HeadingBlock heading, MarkdownRenderContext context)
         {
-            var heading = (HeadingBlock)node;
             var content = MarkdownInlinePipeline.Render(heading.Inlines, context, heading, out _links);
             _text.text = content;
             var hasLinks = _links != null && _links.Count > 0;
@@ -178,13 +258,80 @@ namespace MarkdownUGUI.Rendering
             }
         }
 
+        private MarkdownInlineFlowStyle CreateFlowStyle(MarkdownRenderContext context)
+        {
+            var style = GetStyle();
+            return MarkdownInlineFlowStyle.FromTextTheme(
+                context,
+                context.Theme.Text,
+                colorOverride: style.color,
+                fontSizeOverride: style.fontSize,
+                fontStyleOverride: style.fontStyle,
+                alignmentOverride: style.alignment,
+                lineSpacingOverride: style.lineSpacing);
+        }
+
+        protected override void OnBind(MarkdownBlock node, MarkdownRenderContext context, bool isStreamingTail)
+        {
+            EnsureComponents();
+            var heading = (HeadingBlock)node;
+            var segments = InlineFlowSegmenter.Split(heading.Inlines);
+            var hasImages = false;
+            for (var i = 0; i < segments.Count; i++)
+            {
+                if (segments[i].IsImage)
+                {
+                    hasImages = true;
+                    break;
+                }
+            }
+            if (hasImages)
+            {
+                _useFlow = true;
+                _text.enabled = false;
+                _text.text = string.Empty;
+                _text.raycastTarget = false;
+                _linkHandler.Clear();
+                _links = null;
+                EnsureFlow();
+                InlineFlowSegmenter.Prepare(segments, context, heading);
+                _flow.SetContent(segments, context, CreateFlowStyle(context));
+            }
+            else
+            {
+                _useFlow = false;
+                if (_flow != null)
+                {
+                    _flow.Clear();
+                    _flow.Root.gameObject.SetActive(false);
+                }
+                _text.enabled = true;
+                ApplyStyle(context);
+                RenderContent(heading, context);
+            }
+        }
+
         public override float Measure(float width, MarkdownRenderContext context)
         {
+            var style = GetStyle();
+            if (_useFlow)
+            {
+                var flowHeight = 0f;
+                if (_flow != null)
+                {
+                    flowHeight = _flow.Measure(width, context);
+                    if (float.IsNaN(flowHeight) || flowHeight < 0f)
+                    {
+                        flowHeight = 0f;
+                    }
+                    MarkdownUi.PlaceTopLeft(_flow.Root, 0f, 0f, width, flowHeight);
+                }
+                return style.marginTop + flowHeight + style.marginBottom;
+            }
             if (_text == null)
             {
                 return 0f;
             }
-            var style = GetStyle();
             var height = MarkdownUi.MeasurePreferredHeight(_text, _text.text, width);
             if (float.IsNaN(height) || height < 0f)
             {
@@ -195,27 +342,59 @@ namespace MarkdownUGUI.Rendering
 
         protected override void OnThemeChanged()
         {
-            if (_text == null || Node == null || Context == null)
+            if (Node == null || Context == null)
+            {
+                return;
+            }
+            if (_useFlow)
+            {
+                if (_text != null)
+                {
+                    _text.enabled = false;
+                }
+                if (_flow != null && Node is HeadingBlock heading)
+                {
+                    var segments = InlineFlowSegmenter.Split(heading.Inlines);
+                    InlineFlowSegmenter.Prepare(segments, Context, heading);
+                    _flow.SetContent(segments, Context, CreateFlowStyle(Context));
+                }
+                RequestRelayout();
+                return;
+            }
+            if (_text == null)
             {
                 return;
             }
             ApplyStyle(Context);
-            RenderContent(Node, Context);
+            RenderContent((HeadingBlock)Node, Context);
             RequestRelayout();
         }
 
         protected override void OnRecycled()
         {
+            _useFlow = false;
+            if (_flow != null)
+            {
+                _flow.Clear();
+                _flow.Root.gameObject.SetActive(false);
+            }
             if (_linkHandler != null)
             {
                 _linkHandler.Clear();
             }
             if (_text != null)
             {
+                _text.enabled = true;
                 _text.text = string.Empty;
                 _text.raycastTarget = false;
             }
             _links = null;
+        }
+
+        private HeadingLevelStyle GetStyle()
+        {
+            var level = Node is HeadingBlock heading ? Mathf.Clamp(heading.Level, 1, 6) : 1;
+            return Context.Theme.Heading.GetLevelStyle(level);
         }
     }
 

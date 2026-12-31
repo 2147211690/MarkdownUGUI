@@ -258,22 +258,6 @@ namespace MarkdownUGUI.Core.Model
         public string RawHtml { get; }
     }
 
-    /// <summary>A paragraph containing only an image is promoted to this block so it can load asynchronously.</summary>
-    public sealed class ImageBlock : MarkdownBlock
-    {
-        public ImageBlock(SourceSpan span, string url, string alt, string title)
-            : base(span, "image")
-        {
-            Url = url ?? string.Empty;
-            Alt = alt ?? string.Empty;
-            Title = title ?? string.Empty;
-        }
-
-        public string Url { get; }
-        public string Alt { get; }
-        public string Title { get; }
-    }
-
     public sealed class MathBlock : MarkdownBlock
     {
         public MathBlock(SourceSpan span, string content, bool isOpen) : base(span, "math-block")
