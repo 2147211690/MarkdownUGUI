@@ -473,6 +473,133 @@ namespace MarkdownUGUI.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator SmartLayoutUsesInlineFlowForImagesInContinuousText()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Image.inlineMaxWidth = 80f;
+            var view = CreateView(theme);
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("before ![pic](mock://smart-inline) after");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView)) return false;
+                var image = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://smart-inline");
+            }, 180, "smart inline image row");
+
+            var paragraph = view.BlockViews[0];
+            var imageView = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://smart-inline", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite) return true;
+                }
+                return false;
+            }, 180, "smart inline sprite");
+            yield return null;
+
+            TextMeshProUGUI before = null;
+            TextMeshProUGUI after = null;
+            var texts = paragraph.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (var i = 0; i < texts.Length; i++)
+            {
+                if (!texts[i].enabled || !texts[i].gameObject.activeInHierarchy) continue;
+                if (texts[i].text.Contains("before")) before = texts[i];
+                if (texts[i].text.Contains("after")) after = texts[i];
+            }
+            Assert.IsNotNull(before);
+            Assert.IsNotNull(after);
+            Assert.LessOrEqual(imageView.Rect.sizeDelta.x, 80.5f, "Smart inline flow respects inlineMaxWidth");
+            Assert.Greater(imageView.Rect.anchoredPosition.x, before.rectTransform.anchoredPosition.x + 1f);
+            Assert.Greater(after.rectTransform.anchoredPosition.x, imageView.Rect.anchoredPosition.x + 1f);
+            Assert.AreEqual(before.rectTransform.anchoredPosition.y, imageView.Rect.anchoredPosition.y, 1.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator SmartLayoutFillsSpaceForStandaloneImage()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Image.inlineMaxWidth = 80f;
+            var view = CreateView(theme);
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("![solo](mock://smart-solo)");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView)) return false;
+                var image = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://smart-solo");
+            }, 180, "smart standalone image row");
+
+            var imageView = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://smart-solo", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite)
+                    {
+                        return images[i].rectTransform.sizeDelta.x > 500f;
+                    }
+                }
+                return false;
+            }, 180, "smart standalone image fills available width");
+            yield return null;
+            Assert.Greater(imageView.Rect.sizeDelta.x, 500f,
+                "standalone Smart image fills available width and ignores inlineMaxWidth");
+        }
+
+        [UnityTest]
+        public IEnumerator SmartLayoutFillsSpaceInTableCells()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Image.inlineMaxWidth = 80f;
+            theme.Table.scrollWindow.maxHeight = 1000f;
+            var view = CreateView(theme);
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("| A |\n|---|\n| ![cell](mock://smart-cell) |");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is MarkdownTableView table)) return false;
+                var image = table.GetComponentInChildren<MarkdownImageView>(true);
+                return table.LastLayout != null && image != null && image.Rect.sizeDelta.y > 0f
+                    && loader.Pending.ContainsKey("mock://smart-cell");
+            }, 240, "smart table image row");
+            yield return null;
+
+            var tableView = (MarkdownTableView)view.BlockViews[0];
+            var imageView = tableView.GetComponentInChildren<MarkdownImageView>(true);
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://smart-cell", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite)
+                    {
+                        return images[i].rectTransform.sizeDelta.x > 500f;
+                    }
+                }
+                return false;
+            }, 240, "smart table image fills cell width");
+            yield return null;
+            Assert.Greater(imageView.Rect.sizeDelta.x, 500f,
+                "Smart table cell image fills available cell width and ignores inlineMaxWidth");
+        }
+
+        [UnityTest]
         public IEnumerator InPlaceImageVerticalAlignmentOffsetsTextWithinLine()
         {
             var centerShift = 0f;

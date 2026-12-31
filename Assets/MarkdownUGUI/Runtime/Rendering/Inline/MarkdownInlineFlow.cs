@@ -26,6 +26,7 @@ namespace MarkdownUGUI.Rendering
         public string RichText { get; internal set; }
         public Dictionary<string, MarkdownLinkTarget> Links { get; internal set; }
         public int ContentHash { get; internal set; }
+        public bool HasVisibleText { get; internal set; }
 
         internal static InlineFlowSegment CreateText(MarkdownInline[] inlines)
         {
@@ -87,12 +88,14 @@ namespace MarkdownUGUI.Rendering
                 {
                     segment.RichText = string.Empty;
                     segment.Links = null;
+                    segment.HasVisibleText = false;
                     segment.ContentHash = ComputeImageHash(segment);
                 }
                 else
                 {
                     segment.RichText = MarkdownInlinePipeline.Render(segment.Inlines, context, owningBlock, out var links) ?? string.Empty;
                     segment.Links = links;
+                    segment.HasVisibleText = !string.IsNullOrWhiteSpace(MarkdownParseContext.FlattenPlainText(segment.Inlines));
                     segment.ContentHash = ComputeTextHash(segment.RichText, links);
                 }
             }
@@ -263,9 +266,10 @@ namespace MarkdownUGUI.Rendering
         public float imageMarginTop = 6f;
         public float imageMarginBottom = 6f;
         public bool imageShowCaption;
-        public InlineImageLayoutMode imageLayout = InlineImageLayoutMode.NewLine;
+        public InlineImageLayoutMode imageLayout = InlineImageLayoutMode.Smart;
         public float inlineImageMaxWidth;
         public InlineImageVerticalAlignment inlineImageVerticalAlignment = InlineImageVerticalAlignment.Top;
+        public bool smartFillAvailableSpace;
 
         public static MarkdownInlineFlowStyle FromTextTheme(
             MarkdownRenderContext context,
@@ -341,6 +345,7 @@ namespace MarkdownUGUI.Rendering
             style.imageMarginTop = image != null ? image.marginTop : 0f;
             style.imageMarginBottom = image != null ? image.marginBottom : 0f;
             style.imageShowCaption = false;
+            style.smartFillAvailableSpace = true;
             return style;
         }
 
@@ -356,6 +361,7 @@ namespace MarkdownUGUI.Rendering
             imageLayout = other.imageLayout;
             inlineImageMaxWidth = other.inlineImageMaxWidth;
             inlineImageVerticalAlignment = other.inlineImageVerticalAlignment;
+            smartFillAvailableSpace = other.smartFillAvailableSpace;
         }
 
         public int ComputeSignature()
@@ -377,6 +383,7 @@ namespace MarkdownUGUI.Rendering
             hash.Add((int)imageLayout);
             AddFloat(ref hash, inlineImageMaxWidth);
             hash.Add((int)inlineImageVerticalAlignment);
+            hash.Add(smartFillAvailableSpace);
             return hash.Finish();
         }
 
@@ -402,6 +409,13 @@ namespace MarkdownUGUI.Rendering
         public float Y;
         public float Width;
         public float Height;
+    }
+
+    public struct InlineFlowLayoutDecision
+    {
+        public InlineImageLayoutMode Mode;
+        /// <summary>True when Smart layout picked full-space filling (standalone image lines / table cells).</summary>
+        public bool FillImages;
     }
 
     /// <summary>Shared layout calculation for inline flows (used by views and by table row-height estimation).</summary>
@@ -432,9 +446,48 @@ namespace MarkdownUGUI.Rendering
                 return 0f;
             }
             var width = Mathf.Max(1f, availableWidth);
-            return style.imageLayout == InlineImageLayoutMode.InPlace
-                ? LayoutInPlace(segments, width, context, style, placements)
-                : LayoutNewLine(segments, width, context, style, placements);
+            var decision = ResolveDecision(segments, style);
+            return decision.Mode == InlineImageLayoutMode.InPlace
+                ? LayoutInPlace(segments, width, context, style, placements, decision.FillImages)
+                : LayoutNewLine(segments, width, context, style, placements, decision.FillImages);
+        }
+
+        /// <summary>Resolve per-content layout for Smart mode (and pass through explicit NewLine/InPlace).</summary>
+        public static InlineFlowLayoutDecision ResolveDecision(
+            IReadOnlyList<InlineFlowSegment> segments,
+            MarkdownInlineFlowStyle style)
+        {
+            var mode = style != null ? style.imageLayout : InlineImageLayoutMode.Smart;
+            if (mode == InlineImageLayoutMode.NewLine)
+            {
+                return new InlineFlowLayoutDecision { Mode = InlineImageLayoutMode.NewLine, FillImages = false };
+            }
+            if (mode == InlineImageLayoutMode.InPlace)
+            {
+                return new InlineFlowLayoutDecision { Mode = InlineImageLayoutMode.InPlace, FillImages = false };
+            }
+            // Smart: table cells always fill available width; paragraphs/headings fill only when there is no
+            // continuous visible text around the images (standalone image line / consecutive image lines).
+            if (style != null && style.smartFillAvailableSpace)
+            {
+                return new InlineFlowLayoutDecision { Mode = InlineImageLayoutMode.NewLine, FillImages = true };
+            }
+            var hasVisibleText = false;
+            if (segments != null)
+            {
+                for (var i = 0; i < segments.Count; i++)
+                {
+                    var segment = segments[i];
+                    if (segment != null && !segment.IsImage && segment.HasVisibleText)
+                    {
+                        hasVisibleText = true;
+                        break;
+                    }
+                }
+            }
+            return hasVisibleText
+                ? new InlineFlowLayoutDecision { Mode = InlineImageLayoutMode.InPlace, FillImages = false }
+                : new InlineFlowLayoutDecision { Mode = InlineImageLayoutMode.NewLine, FillImages = true };
         }
 
         private static float LayoutNewLine(
@@ -442,16 +495,23 @@ namespace MarkdownUGUI.Rendering
             float width,
             MarkdownRenderContext context,
             MarkdownInlineFlowStyle style,
-            List<InlineFlowPlacement> placements)
+            List<InlineFlowPlacement> placements,
+            bool fillImages)
         {
             var y = 0f;
             for (var i = 0; i < segments.Count; i++)
             {
                 var segment = segments[i];
+                if (!segment.IsImage && !segment.HasVisibleText)
+                {
+                    AddPlacement(placements, i, false, 0f, y, 0f, 0f);
+                    continue;
+                }
                 float height;
                 if (segment.IsImage)
                 {
-                    var available = MarkdownImageMetrics.ResolveAvailableWidth(context, width, style.inlineImageMaxWidth);
+                    var inlineMaxWidth = fillImages ? 0f : style.inlineImageMaxWidth;
+                    var available = MarkdownImageMetrics.ResolveAvailableWidth(context, width, inlineMaxWidth);
                     height = MarkdownImageMetrics.Measure(
                         context,
                         segment.ImageUrl,
@@ -477,7 +537,8 @@ namespace MarkdownUGUI.Rendering
             float width,
             MarkdownRenderContext context,
             MarkdownInlineFlowStyle style,
-            List<InlineFlowPlacement> placements)
+            List<InlineFlowPlacement> placements,
+            bool fillImages)
         {
             var x = 0f;
             var y = 0f;
@@ -489,7 +550,8 @@ namespace MarkdownUGUI.Rendering
                 var segment = segments[i];
                 if (segment.IsImage)
                 {
-                    var slotWidth = MarkdownImageMetrics.ResolveAvailableWidth(context, width, style.inlineImageMaxWidth);
+                    var inlineMaxWidth = fillImages ? 0f : style.inlineImageMaxWidth;
+                    var slotWidth = MarkdownImageMetrics.ResolveAvailableWidth(context, width, inlineMaxWidth);
                     if (slotWidth <= 0f)
                     {
                         slotWidth = width;
@@ -517,6 +579,11 @@ namespace MarkdownUGUI.Rendering
                     continue;
                 }
 
+                if (!segment.HasVisibleText)
+                {
+                    AddPlacement(placements, i, false, x, y, 0f, 0f);
+                    continue;
+                }
                 var richText = segment.RichText ?? string.Empty;
                 if (richText.Length == 0)
                 {
@@ -650,6 +717,7 @@ namespace MarkdownUGUI.Rendering
             public TextMeshProUGUI Text;
             public MarkdownLinkClickHandler LinkHandler;
             public MarkdownImageView ImageView;
+            public float ImageMaxWidth;
         }
 
         private readonly RectTransform _root;
@@ -683,6 +751,8 @@ namespace MarkdownUGUI.Rendering
             var nextStyleSignature = _style.ComputeSignature();
             var styleChanged = nextStyleSignature != _styleSignature;
             _styleSignature = nextStyleSignature;
+            var decision = InlineFlowLayoutEngine.ResolveDecision(_segments, _style);
+            var effectiveImageMaxWidth = decision.FillImages ? 0f : _style.inlineImageMaxWidth;
 
             while (_rows.Count > _segments.Count)
             {
@@ -710,14 +780,17 @@ namespace MarkdownUGUI.Rendering
                 {
                     if (row.ContentHash != segment.ContentHash || row.ImageView == null)
                     {
-                        BindImageRow(row, segment, context);
+                        BindImageRow(row, segment, context, effectiveImageMaxWidth);
                         row.ContentHash = segment.ContentHash;
                         row.StyleSignature = _styleSignature;
+                        row.ImageMaxWidth = effectiveImageMaxWidth;
                     }
-                    else if (styleChanged || row.StyleSignature != _styleSignature)
+                    else if (styleChanged || row.StyleSignature != _styleSignature
+                        || !Mathf.Approximately(row.ImageMaxWidth, effectiveImageMaxWidth))
                     {
-                        ConfigureImageRow(row.ImageView, _style);
+                        ConfigureImageRow(row.ImageView, _style, effectiveImageMaxWidth);
                         row.StyleSignature = _styleSignature;
+                        row.ImageMaxWidth = effectiveImageMaxWidth;
                     }
                     row.Segment = segment;
                 }
@@ -814,18 +887,18 @@ namespace MarkdownUGUI.Rendering
             return row;
         }
 
-        private void BindImageRow(Row row, InlineFlowSegment segment, MarkdownRenderContext context)
+        private void BindImageRow(Row row, InlineFlowSegment segment, MarkdownRenderContext context, float imageMaxWidthOverride)
         {
             var imageView = row.ImageView;
             if (imageView == null)
             {
                 return;
             }
-            ConfigureImageRow(imageView, _style);
+            ConfigureImageRow(imageView, _style, imageMaxWidthOverride);
             imageView.Bind(segment.ImageUrl, segment.ImageAlt, segment.ImageTitle, context);
         }
 
-        private static void ConfigureImageRow(MarkdownImageView imageView, MarkdownInlineFlowStyle style)
+        private static void ConfigureImageRow(MarkdownImageView imageView, MarkdownInlineFlowStyle style, float imageMaxWidthOverride)
         {
             if (imageView == null || style == null)
             {
@@ -834,7 +907,7 @@ namespace MarkdownUGUI.Rendering
             imageView.ConfigurePresentation(
                 style.imageMarginTop,
                 style.imageMarginBottom,
-                style.inlineImageMaxWidth,
+                imageMaxWidthOverride,
                 style.imageShowCaption);
         }
 

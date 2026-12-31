@@ -82,10 +82,10 @@ theme.Text.fontSize = 16;
 theme.Inline.linkColor = Color.blue;
 theme.Table.scrollWindow.maxHeight = 320;
 
-// 行内图片：NewLine（默认，每遇到图就换行）或 InPlace（在原始位置与文本流式排列）
-theme.Image.inlineLayout = InlineImageLayoutMode.NewLine;
-theme.Image.inlineMaxWidth = 240f;          // 0 表示沿用 maxWidth / 可用宽度
-theme.Image.inlineVerticalAlignment = InlineImageVerticalAlignment.Top; // InPlace 时行内项目相对行高的垂直位置：Top/Center/Bottom
+// 行内图片：Smart（默认，智能布局）/ NewLine / InPlace
+theme.Image.inlineLayout = InlineImageLayoutMode.Smart;
+theme.Image.inlineMaxWidth = 240f;          // 0 表示沿用 maxWidth / 可用宽度（Smart/InPlace 行内流时生效）
+theme.Image.inlineVerticalAlignment = InlineImageVerticalAlignment.Top; // 行内流中文本/图片相对行高的垂直位置：Top/Center/Bottom
 theme.Table.image.enabled = true;            // 表格单元格图片
 theme.Table.image.preferredWidth = 160f;     // 单元格图片参与列宽计算的期望宽度
 theme.Table.image.marginTop = 2f;
@@ -207,10 +207,13 @@ view.Context.Assets = new MyAssetLoader();       // 例如 Addressables / 本地
 - 解析层所有图片都保持为行内 `LinkInline`（`IsImage == true`），与文本处于同一行内流；`MarkdownInlineFlow` 将段落/标题/表格单元格的行内内容拆分为文本段和图片段，按原始顺序布局。图片与文字混排时不再降级成 `[image: alt]` 占位链接。
 - 每张图片由 `MarkdownImageView` 独立异步加载，加载完成/失败会向上触发所属段落或表格重布局；流式更新只重绑变化的文本段，未变化的图片行不会重复请求。
 - 布局与尺寸由 `MarkdownImageTheme` 控制：
-  - `inlineLayout = InlineImageLayoutMode.NewLine`（默认）：每遇到图片就换行，图片独占一行渲染。
-  - `inlineLayout = InlineImageLayoutMode.InPlace`：渲染到原始位置，与相邻文本同行流式排列，放不下时自动换行。
-  - `inlineMaxWidth`：限制行内图片的最大宽度（0 表示沿用 `maxWidth` / 可用宽度），同时仍受 `maxWidth`、`maxHeight` 约束，用于限制图片面积。
-  - `inlineVerticalAlignment`（默认 `InlineImageVerticalAlignment.Top`）：`InPlace` 排版时同一行中的文本与图片相对行高的垂直对齐位置，可选 `Top`（顶部）、`Center`（居中）、`Bottom`（底部）；`NewLine` 模式下图片独占一行，不受该项影响。
+  - `inlineLayout = InlineImageLayoutMode.Smart`（**默认**，智能布局）：
+    - 图片位于连续文本段中（段落/标题里图片前后有可见文本）时，使用行内流渲染：图片在原始位置与相邻文本同行排列，放不下自动换行，并受 `inlineMaxWidth` 限制最大宽度。
+    - 图片位于独立单行/纯图片段落，或表格单元格等有可用空间时，尽量占满可用宽度（忽略 `inlineMaxWidth`，仍受 `maxWidth` / `maxHeight` 约束）。
+  - `inlineLayout = InlineImageLayoutMode.NewLine`：每遇到图片就强制换行，图片独占一行渲染。
+  - `inlineLayout = InlineImageLayoutMode.InPlace`：始终渲染到原始位置，与相邻文本同行流式排列，放不下时自动换行。
+  - `inlineMaxWidth`：限制行内流图片（`Smart` 连续文本 / `InPlace` / 显式 `NewLine`）的最大宽度（0 表示沿用 `maxWidth` / 可用宽度），同时仍受 `maxWidth`、`maxHeight` 约束，用于限制图片面积。
+  - `inlineVerticalAlignment`（默认 `InlineImageVerticalAlignment.Top`）：行内流（`InPlace` 或 `Smart` 连续文本流）中同一行文本与图片相对行高的垂直对齐位置，可选 `Top`（顶部）、`Center`（居中）、`Bottom`（底部）。
 - 表格单元格图片使用同一套行内流：`MarkdownTableTheme.image.enabled` 控制是否渲染；`preferredWidth` 是参与列宽计算的期望宽度；`marginTop` / `marginBottom` 控制边距。关闭时单元格回退为 `[image: alt]` 占位文本。
 - 图片段由 `MarkdownImageView` 渲染；如需完全自定义图片元素，可替换 `ParagraphBlockView` / `MarkdownTableView` 或通过自定义主题/插件扩展。
 

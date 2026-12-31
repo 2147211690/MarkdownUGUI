@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.2 (2027-01-01)
+
+### Added
+
+- `InlineImageLayoutMode.Smart` (new default) adaptive image layout:
+  - Images inside continuous visible text flow use inline rendering at their original position, respecting
+    `inlineMaxWidth` and `inlineVerticalAlignment`.
+  - Standalone image lines and table cells with available space fill the available width (ignoring
+    `inlineMaxWidth`, still bounded by `maxWidth` / `maxHeight`).
+- Whitespace-only text runs between images (for example soft line breaks between consecutive image lines) are no
+  longer laid out as empty rows.
+
 ## 1.1.1 (2027-01-01)
 
 ### Added

@@ -98,9 +98,11 @@ namespace MarkdownUGUI.Theme
 
         /// <summary>
         /// How images embedded in inline content (paragraphs, headings and table cells) are laid out.
-        /// NewLine puts every image on its own line; InPlace flows text and images together, wrapping when needed.
+        /// Smart (default) uses inline flow when the image is inside continuous text, and fills available space
+        /// for standalone image lines and table cells. NewLine always breaks to a new line; InPlace always flows
+        /// at the original inline position.
         /// </summary>
-        public InlineImageLayoutMode inlineLayout = InlineImageLayoutMode.NewLine;
+        public InlineImageLayoutMode inlineLayout = InlineImageLayoutMode.Smart;
 
         /// <summary>
         /// Maximum width for inline images (0 means follow <see cref="maxWidth"/> and the available width).
@@ -129,7 +131,7 @@ namespace MarkdownUGUI.Theme
             showCaption = false;
             captionColor = MarkdownPalette.MutedText;
             captionFontSize = 12f;
-            inlineLayout = InlineImageLayoutMode.NewLine;
+            inlineLayout = InlineImageLayoutMode.Smart;
             inlineMaxWidth = 0f;
             inlineVerticalAlignment = InlineImageVerticalAlignment.Top;
         }
@@ -147,10 +149,15 @@ namespace MarkdownUGUI.Theme
 
     public enum InlineImageLayoutMode
     {
+        /// <summary>
+        /// Smart adaptive layout (default): images inside continuous text use inline flow at their original
+        /// position; standalone image lines and table cells use the available width to fill the space.
+        /// </summary>
+        Smart = 0,
         /// <summary>Break the line when an image is encountered and render the image on its own row.</summary>
-        NewLine = 0,
+        NewLine = 1,
         /// <summary>Render the image at its original position, flowing with adjacent text and wrapping as needed.</summary>
-        InPlace = 1,
+        InPlace = 2,
     }
 
     public enum ImageAlignment

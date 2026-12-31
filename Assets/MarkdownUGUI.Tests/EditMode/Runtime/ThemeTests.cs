@@ -147,7 +147,7 @@ namespace MarkdownUGUI.Tests.Runtime
         public void ImageThemeContainsInlineLayoutSettingsAndResetsThem()
         {
             var theme = MarkdownTheme.CreateDefault();
-            Assert.AreEqual(InlineImageLayoutMode.NewLine, theme.Image.inlineLayout);
+            Assert.AreEqual(InlineImageLayoutMode.Smart, theme.Image.inlineLayout);
             Assert.AreEqual(0f, theme.Image.inlineMaxWidth);
             Assert.AreEqual(InlineImageVerticalAlignment.Top, theme.Image.inlineVerticalAlignment);
 
@@ -155,7 +155,7 @@ namespace MarkdownUGUI.Tests.Runtime
             theme.Image.inlineMaxWidth = 120f;
             theme.Image.inlineVerticalAlignment = InlineImageVerticalAlignment.Bottom;
             theme.Image.ResetToDefaults();
-            Assert.AreEqual(InlineImageLayoutMode.NewLine, theme.Image.inlineLayout);
+            Assert.AreEqual(InlineImageLayoutMode.Smart, theme.Image.inlineLayout);
             Assert.AreEqual(0f, theme.Image.inlineMaxWidth);
             Assert.AreEqual(InlineImageVerticalAlignment.Top, theme.Image.inlineVerticalAlignment);
 
