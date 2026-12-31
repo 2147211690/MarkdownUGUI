@@ -370,6 +370,61 @@ namespace MarkdownUGUI.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ConsecutiveImagesRenderAsStackedImageBlocks()
+        {
+            var view = CreateView();
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("![A](mock://a)\n![B](mock://b)\n![C](mock://c)");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ImageGroupBlockView groupView)) return false;
+                return view.GetComponentsInChildren<ImageBlockView>(true).Length == 3 && groupView.Rect.sizeDelta.y > 0f;
+            }, 180, "image group with three children");
+
+            var group = (ImageGroupBlockView)view.BlockViews[0];
+            Assert.IsInstanceOf<ImageGroupBlock>(group.Node);
+            var childImages = view.GetComponentsInChildren<ImageBlockView>(true);
+            Assert.AreEqual(3, childImages.Length);
+            // No inline "[image: ...]" placeholder text for standalone image lines.
+            Assert.IsFalse(FindAllText(group.gameObject).Contains("[image:"));
+
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var spriteA = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            var textureB = new Texture2D(100, 100, TextureFormat.RGBA32, false);
+            var spriteB = Sprite.Create(textureB, new Rect(0f, 0f, 100f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            var textureC = new Texture2D(100, 200, TextureFormat.RGBA32, false);
+            var spriteC = Sprite.Create(textureC, new Rect(0f, 0f, 100f, 200f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://a", spriteA);
+            loader.Complete("mock://b", spriteB);
+            loader.Complete("mock://c", spriteC);
+
+            yield return WaitUntil(() =>
+            {
+                var images = view.GetComponentsInChildren<ImageBlockView>(true);
+                if (images.Length != 3) return false;
+                for (var i = 0; i < images.Length; i++)
+                {
+                    var rendered = images[i].GetComponentsInChildren<Image>(true);
+                    var found = false;
+                    for (var k = 0; k < rendered.Length; k++)
+                    {
+                        if (rendered[k].enabled && rendered[k].sprite != null) found = true;
+                    }
+                    if (!found) return false;
+                }
+                return true;
+            }, 240, "all three image sprites applied");
+            yield return null;
+
+            // Heights differ by aspect ratio (w/2, w, 2w), proving each image gets its own layout.
+            var loaded = view.GetComponentsInChildren<ImageBlockView>(true);
+            Assert.Greater(loaded[0].Rect.sizeDelta.y, 100f);
+            Assert.Greater(loaded[1].Rect.sizeDelta.y, loaded[0].Rect.sizeDelta.y);
+            Assert.Greater(loaded[2].Rect.sizeDelta.y, loaded[1].Rect.sizeDelta.y);
+        }
+
+        [UnityTest]
         public IEnumerator AsyncImageFailureShowsFallback()
         {
             var view = CreateView();
