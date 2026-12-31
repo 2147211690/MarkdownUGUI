@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 (2027-01-01)
+
+### Added
+
+- `InlineImageVerticalAlignment` (`Top` default, `Center`, `Bottom`) and
+  `MarkdownImageTheme.inlineVerticalAlignment` to control the vertical position of inline images and text within
+  an `InPlace` line. `Top` preserves the previous behavior; `Center`/`Bottom` align shorter items against the
+  tallest item in the line.
+
 ## 1.1.0 (2027-01-01)
 
 ### Added

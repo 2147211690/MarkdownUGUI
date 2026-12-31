@@ -149,12 +149,15 @@ namespace MarkdownUGUI.Tests.Runtime
             var theme = MarkdownTheme.CreateDefault();
             Assert.AreEqual(InlineImageLayoutMode.NewLine, theme.Image.inlineLayout);
             Assert.AreEqual(0f, theme.Image.inlineMaxWidth);
+            Assert.AreEqual(InlineImageVerticalAlignment.Top, theme.Image.inlineVerticalAlignment);
 
             theme.Image.inlineLayout = InlineImageLayoutMode.InPlace;
             theme.Image.inlineMaxWidth = 120f;
+            theme.Image.inlineVerticalAlignment = InlineImageVerticalAlignment.Bottom;
             theme.Image.ResetToDefaults();
             Assert.AreEqual(InlineImageLayoutMode.NewLine, theme.Image.inlineLayout);
             Assert.AreEqual(0f, theme.Image.inlineMaxWidth);
+            Assert.AreEqual(InlineImageVerticalAlignment.Top, theme.Image.inlineVerticalAlignment);
 
             theme.Table.image.preferredWidth = 999f;
             theme.Table.image.enabled = false;

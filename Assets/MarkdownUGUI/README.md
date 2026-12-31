@@ -85,6 +85,7 @@ theme.Table.scrollWindow.maxHeight = 320;
 // 行内图片：NewLine（默认，每遇到图就换行）或 InPlace（在原始位置与文本流式排列）
 theme.Image.inlineLayout = InlineImageLayoutMode.NewLine;
 theme.Image.inlineMaxWidth = 240f;          // 0 表示沿用 maxWidth / 可用宽度
+theme.Image.inlineVerticalAlignment = InlineImageVerticalAlignment.Top; // InPlace 时行内项目相对行高的垂直位置：Top/Center/Bottom
 theme.Table.image.enabled = true;            // 表格单元格图片
 theme.Table.image.preferredWidth = 160f;     // 单元格图片参与列宽计算的期望宽度
 theme.Table.image.marginTop = 2f;
@@ -93,7 +94,7 @@ theme.Table.image.marginBottom = 2f;
 // 直接挂在资产的 Theme 字段，或代码 view.Theme = theme
 ```
 
-主题模块：`DocumentTheme`（内边距/最大宽度/背景）、`Text`、`Heading`（H1–H6 独立字号/颜色/对齐/上下间距）、`Inline`（粗体/斜体/删除线/行内代码/链接/行内 HTML/行内数学）、`Paragraph`、`Quote`、`List`（符号、有序格式、缩进、任务勾选框）、`CodeBlock`（背景/边框/内边距/头部/复制按钮/代码字体与配色）、`Table`（含 `Table.image` 表格图片设置）、`Image`（含 `inlineLayout` / `inlineMaxWidth` / `maxWidth` / `maxHeight` / 占位与标题样式）、`Rule`、`Html`、`Streaming`（光标/闪烁/跟随尾部）、`Spacing`。
+主题模块：`DocumentTheme`（内边距/最大宽度/背景）、`Text`、`Heading`（H1–H6 独立字号/颜色/对齐/上下间距）、`Inline`（粗体/斜体/删除线/行内代码/链接/行内 HTML/行内数学）、`Paragraph`、`Quote`、`List`（符号、有序格式、缩进、任务勾选框）、`CodeBlock`（背景/边框/内边距/头部/复制按钮/代码字体与配色）、`Table`（含 `Table.image` 表格图片设置）、`Image`（含 `inlineLayout` / `inlineMaxWidth` / `inlineVerticalAlignment` / `maxWidth` / `maxHeight` / 占位与标题样式）、`Rule`、`Html`、`Streaming`（光标/闪烁/跟随尾部）、`Spacing`。
 
 修改主题字段后调用 `theme.NotifyChanged()`（或重新赋 `view.Theme`）即可让现有视图重新套用主题并重排。
 
@@ -209,6 +210,7 @@ view.Context.Assets = new MyAssetLoader();       // 例如 Addressables / 本地
   - `inlineLayout = InlineImageLayoutMode.NewLine`（默认）：每遇到图片就换行，图片独占一行渲染。
   - `inlineLayout = InlineImageLayoutMode.InPlace`：渲染到原始位置，与相邻文本同行流式排列，放不下时自动换行。
   - `inlineMaxWidth`：限制行内图片的最大宽度（0 表示沿用 `maxWidth` / 可用宽度），同时仍受 `maxWidth`、`maxHeight` 约束，用于限制图片面积。
+  - `inlineVerticalAlignment`（默认 `InlineImageVerticalAlignment.Top`）：`InPlace` 排版时同一行中的文本与图片相对行高的垂直对齐位置，可选 `Top`（顶部）、`Center`（居中）、`Bottom`（底部）；`NewLine` 模式下图片独占一行，不受该项影响。
 - 表格单元格图片使用同一套行内流：`MarkdownTableTheme.image.enabled` 控制是否渲染；`preferredWidth` 是参与列宽计算的期望宽度；`marginTop` / `marginBottom` 控制边距。关闭时单元格回退为 `[image: alt]` 占位文本。
 - 图片段由 `MarkdownImageView` 渲染；如需完全自定义图片元素，可替换 `ParagraphBlockView` / `MarkdownTableView` 或通过自定义主题/插件扩展。
 

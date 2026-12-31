@@ -265,6 +265,7 @@ namespace MarkdownUGUI.Rendering
         public bool imageShowCaption;
         public InlineImageLayoutMode imageLayout = InlineImageLayoutMode.NewLine;
         public float inlineImageMaxWidth;
+        public InlineImageVerticalAlignment inlineImageVerticalAlignment = InlineImageVerticalAlignment.Top;
 
         public static MarkdownInlineFlowStyle FromTextTheme(
             MarkdownRenderContext context,
@@ -294,6 +295,7 @@ namespace MarkdownUGUI.Rendering
                 imageShowCaption = image.showCaption,
                 imageLayout = image.inlineLayout,
                 inlineImageMaxWidth = image.inlineMaxWidth,
+                inlineImageVerticalAlignment = image.inlineVerticalAlignment,
             };
         }
 
@@ -353,6 +355,7 @@ namespace MarkdownUGUI.Rendering
             imageShowCaption = other.imageShowCaption;
             imageLayout = other.imageLayout;
             inlineImageMaxWidth = other.inlineImageMaxWidth;
+            inlineImageVerticalAlignment = other.inlineImageVerticalAlignment;
         }
 
         public int ComputeSignature()
@@ -373,6 +376,7 @@ namespace MarkdownUGUI.Rendering
             hash.Add(imageShowCaption);
             hash.Add((int)imageLayout);
             AddFloat(ref hash, inlineImageMaxWidth);
+            hash.Add((int)inlineImageVerticalAlignment);
             return hash.Finish();
         }
 
@@ -478,6 +482,8 @@ namespace MarkdownUGUI.Rendering
             var x = 0f;
             var y = 0f;
             var lineHeight = 0f;
+            var lineStart = placements != null ? placements.Count : 0;
+
             for (var i = 0; i < segments.Count; i++)
             {
                 var segment = segments[i];
@@ -499,9 +505,11 @@ namespace MarkdownUGUI.Rendering
                         style.imageShowCaption);
                     if (x > 0.01f && x + slotWidth > width + 0.5f)
                     {
+                        CompleteLine(placements, lineStart, lineHeight, style.inlineImageVerticalAlignment);
                         y += lineHeight;
                         x = 0f;
                         lineHeight = 0f;
+                        lineStart = placements != null ? placements.Count : 0;
                     }
                     AddPlacement(placements, i, true, x, y, slotWidth, item.TotalHeight);
                     x += slotWidth;
@@ -522,9 +530,11 @@ namespace MarkdownUGUI.Rendering
                     var blockWidth = Mathf.Min(width, Mathf.Max(1f, naturalWidth + 0.5f));
                     if (x > 0.01f && x + blockWidth > width + 0.5f)
                     {
+                        CompleteLine(placements, lineStart, lineHeight, style.inlineImageVerticalAlignment);
                         y += lineHeight;
                         x = 0f;
                         lineHeight = 0f;
+                        lineStart = placements != null ? placements.Count : 0;
                     }
                     var wrapped = MeasureText(richText, blockWidth, context, style, style.wrap);
                     var height = float.IsNaN(wrapped.y) || wrapped.y < 0f ? 0f : wrapped.y;
@@ -536,9 +546,11 @@ namespace MarkdownUGUI.Rendering
                 {
                     if (x > 0.01f)
                     {
+                        CompleteLine(placements, lineStart, lineHeight, style.inlineImageVerticalAlignment);
                         y += lineHeight;
                         x = 0f;
                         lineHeight = 0f;
+                        lineStart = placements != null ? placements.Count : 0;
                     }
                     var wrapped = MeasureText(richText, width, context, style, style.wrap);
                     var height = float.IsNaN(wrapped.y) || wrapped.y < 0f ? 0f : wrapped.y;
@@ -547,7 +559,33 @@ namespace MarkdownUGUI.Rendering
                     lineHeight = Mathf.Max(lineHeight, height);
                 }
             }
+            CompleteLine(placements, lineStart, lineHeight, style.inlineImageVerticalAlignment);
             return y + lineHeight;
+        }
+
+        private static void CompleteLine(
+            List<InlineFlowPlacement> placements,
+            int lineStart,
+            float lineHeight,
+            InlineImageVerticalAlignment alignment)
+        {
+            if (placements == null || alignment == InlineImageVerticalAlignment.Top || lineHeight <= 0f)
+            {
+                return;
+            }
+            for (var i = lineStart; i < placements.Count; i++)
+            {
+                var placement = placements[i];
+                if (placement.Height >= lineHeight - 0.01f)
+                {
+                    continue;
+                }
+                var offset = alignment == InlineImageVerticalAlignment.Center
+                    ? (lineHeight - placement.Height) * 0.5f
+                    : lineHeight - placement.Height;
+                placement.Y += offset;
+                placements[i] = placement;
+            }
         }
 
         private static float MeasureTextHeight(string richText, float width, MarkdownRenderContext context, MarkdownInlineFlowStyle style)

@@ -108,6 +108,11 @@ namespace MarkdownUGUI.Theme
         /// </summary>
         public float inlineMaxWidth = 0f;
 
+        /// <summary>
+        /// Vertical placement of items inside an InPlace inline line (Top, Center or Bottom relative to the line height).
+        /// </summary>
+        public InlineImageVerticalAlignment inlineVerticalAlignment = InlineImageVerticalAlignment.Top;
+
         public override void ResetToDefaults()
         {
             maxWidth = 0f;
@@ -126,7 +131,18 @@ namespace MarkdownUGUI.Theme
             captionFontSize = 12f;
             inlineLayout = InlineImageLayoutMode.NewLine;
             inlineMaxWidth = 0f;
+            inlineVerticalAlignment = InlineImageVerticalAlignment.Top;
         }
+    }
+
+    public enum InlineImageVerticalAlignment
+    {
+        /// <summary>Align items to the top of the inline line (default).</summary>
+        Top = 0,
+        /// <summary>Center items vertically within the inline line.</summary>
+        Center = 1,
+        /// <summary>Align items to the bottom of the inline line.</summary>
+        Bottom = 2,
     }
 
     public enum InlineImageLayoutMode

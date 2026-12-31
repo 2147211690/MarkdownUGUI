@@ -473,6 +473,75 @@ namespace MarkdownUGUI.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator InPlaceImageVerticalAlignmentOffsetsTextWithinLine()
+        {
+            var centerShift = 0f;
+            var bottomShift = 0f;
+            var alignments = new[] { InlineImageVerticalAlignment.Center, InlineImageVerticalAlignment.Bottom };
+            for (var a = 0; a < alignments.Length; a++)
+            {
+                var alignment = alignments[a];
+                var url = alignment == InlineImageVerticalAlignment.Center ? "mock://valign-center" : "mock://valign-bottom";
+                var theme = MarkdownTheme.CreateDefault();
+                theme.Image.inlineLayout = InlineImageLayoutMode.InPlace;
+                theme.Image.inlineMaxWidth = 80f;
+                theme.Image.inlineVerticalAlignment = alignment;
+                theme.Image.marginTop = 0f;
+                theme.Image.marginBottom = 0f;
+                var view = CreateView(theme);
+                var loader = new MockLoader();
+                view.Context.Assets = loader;
+                view.SetMarkdown("before ![pic](" + url + ") after");
+                yield return WaitUntil(() =>
+                {
+                    if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView)) return false;
+                    var image = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+                    return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey(url);
+                }, 180, "vertical align image row");
+
+                var paragraph = view.BlockViews[0];
+                var imageView = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+                var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+                var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+                loader.Complete(url, sprite);
+                yield return WaitUntil(() =>
+                {
+                    var images = imageView.GetComponentsInChildren<Image>(true);
+                    for (var i = 0; i < images.Length; i++)
+                    {
+                        if (images[i].enabled && images[i].sprite == sprite) return true;
+                    }
+                    return false;
+                }, 180, "vertical align sprite");
+                yield return null;
+                yield return null;
+
+                TextMeshProUGUI before = null;
+                var texts = paragraph.GetComponentsInChildren<TextMeshProUGUI>(true);
+                for (var i = 0; i < texts.Length; i++)
+                {
+                    if (texts[i].enabled && texts[i].gameObject.activeInHierarchy && texts[i].text.Contains("before"))
+                    {
+                        before = texts[i];
+                        break;
+                    }
+                }
+                Assert.IsNotNull(before);
+                var shift = before.rectTransform.anchoredPosition.y - imageView.Rect.anchoredPosition.y;
+                if (alignment == InlineImageVerticalAlignment.Center)
+                {
+                    centerShift = shift;
+                }
+                else
+                {
+                    bottomShift = shift;
+                }
+            }
+            Assert.Less(centerShift, -0.5f, "Center alignment pushes shorter text down inside the image line");
+            Assert.Less(bottomShift, centerShift - 1f, "Bottom alignment pushes text further down than Center");
+        }
+
+        [UnityTest]
         public IEnumerator TableCellRendersInlineImageAndRelayoutsAfterLoad()
         {
             var theme = MarkdownTheme.CreateDefault();
