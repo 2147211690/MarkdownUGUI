@@ -175,7 +175,7 @@ public class Test : MonoBehaviour
         inputBackground.color = new Color32(0xF6, 0xF8, 0xFA, 0xFF);
         inputBackground.raycastTarget = true;
 
-        _inputField = inputRect.gameObject.AddComponent<TMP_InputField>();
+        _inputField = inputRect.gameObject.AddComponent<MarkdownInputField>();
         _inputField.targetGraphic = inputBackground;
 
         var textArea = CreateUiRect("Text Area", inputRect);
@@ -194,13 +194,15 @@ public class Test : MonoBehaviour
         _inputField.textComponent = inputText;
         _inputField.placeholder = placeholderText;
         _inputField.fontAsset = font;
-        _inputField.lineType = TMP_InputField.LineType.MultiLineNewline;
+        // Set contentType/inputType before lineType: several TMP content types force SingleLine,
+        // which would drop newlines from pasted Markdown.
         _inputField.contentType = TMP_InputField.ContentType.Standard;
         _inputField.inputType = TMP_InputField.InputType.Standard;
+        _inputField.lineType = TMP_InputField.LineType.MultiLineNewline;
         _inputField.richText = false;
         _inputField.caretColor = MarkdownPalette.Text;
         _inputField.selectionColor = new Color(0.09f, 0.41f, 0.85f, 0.25f);
-        _inputField.text = defaultInput ?? string.Empty;
+        _inputField.SetTextWithoutNotify(NormalizeNewlines(defaultInput));
 
         // Confirm button.
         var buttonRect = CreateUiRect("ConfirmButton", bar);
@@ -229,13 +231,20 @@ public class Test : MonoBehaviour
         {
             return;
         }
-        var text = _inputField.text;
+        var text = NormalizeNewlines(_inputField.text);
         if (string.IsNullOrEmpty(text))
         {
             return;
         }
         SetConfirmState(false);
         _streamRoutine = StartCoroutine(StreamInput(text));
+    }
+
+    private static string NormalizeNewlines(string value)
+    {
+        return string.IsNullOrEmpty(value)
+            ? string.Empty
+            : value.Replace("\r\n", "\n").Replace('\r', '\n');
     }
 
     private IEnumerator StreamInput(string text)
