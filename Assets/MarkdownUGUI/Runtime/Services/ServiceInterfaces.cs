@@ -12,6 +12,16 @@ namespace MarkdownUGUI.Services
         Task<Sprite> LoadSpriteAsync(string url, CancellationToken cancellationToken);
     }
 
+    /// <summary>
+    /// Optional loader capability: clear a cached failed request so a manual retry can start a fresh load.
+    /// Implement on custom loaders that cache failed tasks.
+    /// </summary>
+    public interface IMarkdownAssetRetryController
+    {
+        /// <summary>Remove a failed/canceled cached request for url. Return true when an entry was removed.</summary>
+        bool ClearFailed(string url);
+    }
+
     /// <summary>Handles a clicked markdown link.</summary>
     public interface IMarkdownLinkHandler
     {

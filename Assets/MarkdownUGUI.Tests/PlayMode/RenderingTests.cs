@@ -25,9 +25,10 @@ namespace MarkdownUGUI.Tests.PlayMode
             public string GetText() { return Text; }
         }
 
-        private sealed class MockLoader : IMarkdownAssetLoader
+        private sealed class MockLoader : IMarkdownAssetLoader, IMarkdownAssetRetryController
         {
             public readonly Dictionary<string, TaskCompletionSource<Sprite>> Pending = new Dictionary<string, TaskCompletionSource<Sprite>>();
+            public readonly Dictionary<string, int> NewRequestCounts = new Dictionary<string, int>();
 
             public Task<Sprite> LoadSpriteAsync(string url, CancellationToken cancellationToken)
             {
@@ -35,8 +36,24 @@ namespace MarkdownUGUI.Tests.PlayMode
                 {
                     tcs = new TaskCompletionSource<Sprite>();
                     Pending[url] = tcs;
+                    NewRequestCounts[url] = GetRequestCount(url) + 1;
                 }
                 return tcs.Task;
+            }
+
+            public int GetRequestCount(string url)
+            {
+                return NewRequestCounts.TryGetValue(url, out var count) ? count : 0;
+            }
+
+            public bool ClearFailed(string url)
+            {
+                if (Pending.TryGetValue(url, out var tcs) && (tcs.Task.IsFaulted || tcs.Task.IsCanceled))
+                {
+                    Pending.Remove(url);
+                    return true;
+                }
+                return false;
             }
 
             public void Complete(string url, Sprite sprite)
@@ -784,6 +801,101 @@ namespace MarkdownUGUI.Tests.PlayMode
             Assert.AreSame(firstImage, secondImage, "streaming text updates must reuse the image row");
             StringAssert.Contains("before", FindAllText(view.BlockViews[0].gameObject));
             StringAssert.Contains("after", FindAllText(view.BlockViews[0].gameObject));
+        }
+
+        [UnityTest]
+        public IEnumerator FailedImageRetriesManuallyAndSkipsSameHeightRelayout()
+        {
+            var view = CreateView();
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("![broken](mock://retryimg)");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is ParagraphBlockView)) return false;
+                var image = view.BlockViews[0].GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://retryimg");
+            }, 180, "retry image placeholder");
+            yield return null;
+
+            var paragraph = view.BlockViews[0];
+            var imageView = paragraph.GetComponentInChildren<MarkdownImageView>(true);
+            var measuresBefore = paragraph.MeasureCount;
+            loader.Fail("mock://retryimg", new Exception("boom"));
+            yield return WaitUntil(() => FindAllText(imageView.gameObject).Contains("boom"), 180, "failure text");
+            yield return null;
+            Assert.AreEqual(1, loader.GetRequestCount("mock://retryimg"));
+            StringAssert.Contains("click to retry", FindAllText(imageView.gameObject));
+            Assert.AreEqual(measuresBefore, paragraph.MeasureCount,
+                "failure with unchanged placeholder height must not trigger relayout");
+
+            imageView.Retry();
+            yield return WaitUntil(() => loader.GetRequestCount("mock://retryimg") == 2, 60, "manual retry request");
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://retryimg", sprite);
+            yield return WaitUntil(() =>
+            {
+                var images = imageView.GetComponentsInChildren<Image>(true);
+                for (var i = 0; i < images.Length; i++)
+                {
+                    if (images[i].enabled && images[i].sprite == sprite) return true;
+                }
+                return false;
+            }, 180, "manual retry loaded sprite");
+            yield return null;
+            Assert.IsFalse(FindAllText(imageView.gameObject).Contains("unavailable"));
+            Assert.AreEqual(2, loader.GetRequestCount("mock://retryimg"));
+        }
+
+        [UnityTest]
+        public IEnumerator TableScrollDoesNotReloadFailedImageOrRelayoutDocument()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Table.scrollWindow.maxHeight = 100f;
+            var view = CreateView(theme);
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            var sb = new StringBuilder();
+            sb.Append("| Name | Pic |\n|---|---|\n");
+            sb.Append("| row0 | ![bad](mock://scrollfail) |\n");
+            for (var i = 1; i < 8; i++)
+            {
+                sb.Append("| row").Append(i).Append(" | plain |\n");
+            }
+            sb.Append("\nBelow paragraph stays still.");
+            view.SetMarkdown(sb.ToString());
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 2 || !(view.BlockViews[0] is MarkdownTableView table)) return false;
+                if (!table.IsScrollWindowMode || table.ScrollWindow == null) return false;
+                var image = table.ScrollWindow.Root.GetComponentInChildren<MarkdownImageView>(true);
+                return image != null && image.Rect.sizeDelta.y > 0f && loader.Pending.ContainsKey("mock://scrollfail");
+            }, 300, "scroll table failed image placeholder");
+            yield return null;
+
+            var tableView = (MarkdownTableView)view.BlockViews[0];
+            var below = view.BlockViews[1];
+            var imageView = tableView.ScrollWindow.Root.GetComponentInChildren<MarkdownImageView>(true);
+            var tableMeasuresBefore = tableView.MeasureCount;
+            var belowMeasuresBefore = below.MeasureCount;
+            loader.Fail("mock://scrollfail", new Exception("table boom"));
+            yield return WaitUntil(() => FindAllText(imageView.gameObject).Contains("table boom"), 180, "table failure text");
+            yield return null;
+            Assert.AreEqual(1, loader.GetRequestCount("mock://scrollfail"));
+            Assert.AreEqual(tableMeasuresBefore, tableView.MeasureCount, "same-height failure must not remeasure table");
+            Assert.AreEqual(belowMeasuresBefore, below.MeasureCount, "below block must not be remeasured");
+
+            tableView.ScrollWindow.SetBodyScrollNormalized(1f);
+            yield return null;
+            yield return null;
+            tableView.ScrollWindow.SetBodyScrollNormalized(0f);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, loader.GetRequestCount("mock://scrollfail"),
+                "scrolling virtualized rows must not resend a failed image request");
+            Assert.AreEqual(tableMeasuresBefore, tableView.MeasureCount, "scrolling must not invalidate table layout");
+            Assert.AreEqual(belowMeasuresBefore, below.MeasureCount, "below block must stay frozen");
         }
 
         [UnityTest]

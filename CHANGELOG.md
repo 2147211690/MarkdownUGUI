@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.1 (2027-01-01)
+
+### Fixed
+
+- Failed image requests are cached as a negative cache in `UnityWebRequestAssetLoader`;
+  scrolling virtualized table rows or rebinding the same image no longer resends the failed request.
+- `MarkdownImageView` only requests ancestor/document relayout when its measured height actually changes;
+  same-size failure/loading transitions update visuals without causing layout jitter in table cells or below blocks.
+- Failed image placeholders keep the same reserved size as the loading placeholder and can be clicked to retry.
+
+### Added
+
+- Manual retry: click a failed image placeholder or call `MarkdownImageView.Retry()`. Retry clears the failed cache
+  entry via `IMarkdownAssetRetryController.ClearFailed(url)` and starts a fresh load.
+- `MarkdownImageTheme.retryHint` (default `" (click to retry)"`), `UnityWebRequestAssetLoader.ClearFailed(url)`.
+
 ## 1.2.0 (2027-01-01)
 
 ### Added

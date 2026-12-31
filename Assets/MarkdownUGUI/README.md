@@ -224,6 +224,10 @@ view.Context.Assets = new MyAssetLoader();       // 例如 Addressables / 本地
   - `inlineMaxWidth`：限制行内流图片（`Smart` 连续文本 / `InPlace` / 显式 `NewLine`）的最大宽度（0 表示沿用 `maxWidth` / 可用宽度），同时仍受 `maxWidth`、`maxHeight` 约束，用于限制图片面积。
   - `inlineVerticalAlignment`（默认 `InlineImageVerticalAlignment.Top`）：行内流（`InPlace` 或 `Smart` 连续文本流）中同一行文本与图片相对行高的垂直对齐位置，可选 `Top`（顶部）、`Center`（居中）、`Bottom`（底部）。
 - 表格单元格图片使用同一套行内流：`MarkdownTableTheme.image.enabled` 控制是否渲染；`preferredWidth` 是参与列宽计算的期望宽度；`marginTop` / `marginBottom` 控制边距。关闭时单元格回退为 `[image: alt]` 占位文本。
+- **失败缓存与手动重试**：
+  - 默认加载器 `UnityWebRequestAssetLoader` 会把失败请求作为失败负缓存保留；滚动表格/行槽复用/视图重建等重复绑定同一 URL 时不会再次发起网络请求，避免反复失败导致的抖动。
+  - 失败占位保持与加载中相同的尺寸（默认），`MarkdownImageView` 只在实际测量高度变化时才触发祖先段落/表格重排；同高度状态切换只更新视觉内容，不会抖动下方元素。
+  - 失败图片可点击手动重试（提示文案由 `MarkdownImageTheme.retryHint` 配置，默认 `" (click to retry)"`）；也可代码调用 `imageView.Retry()`。重试会通过 `IMarkdownAssetRetryController.ClearFailed(url)` 清除该 URL 的失败缓存后重新请求；`UnityWebRequestAssetLoader.ClearCache()` 可清空全部成功/失败缓存。自定义加载器可实现 `IMarkdownAssetRetryController` 支持手动重试。
 - 图片段由 `MarkdownImageView` 渲染；如需完全自定义图片元素，可替换 `ParagraphBlockView` / `MarkdownTableView` 或通过自定义主题/插件扩展。
 
 自定义异步块视图在 `OnActivateAsync(CancellationToken ct)` 中调用基类 `RunAsync`：

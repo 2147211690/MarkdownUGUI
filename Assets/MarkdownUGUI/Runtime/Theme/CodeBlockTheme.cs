@@ -89,6 +89,8 @@ namespace MarkdownUGUI.Theme
         public float placeholderFontSize = 13f;
         public string loadingText = "Loading image...";
         public string errorText = "[Image unavailable: {0}]";
+        /// <summary>Appended to the failure message when the failed placeholder can be clicked to retry.</summary>
+        public string retryHint = " (click to retry)";
         public float defaultAspectRatio = 16f / 9f;
         public float marginTop = 6f;
         public float marginBottom = 6f;
@@ -125,6 +127,7 @@ namespace MarkdownUGUI.Theme
             placeholderFontSize = 13f;
             loadingText = "Loading image...";
             errorText = "[Image unavailable: {0}]";
+            retryHint = " (click to retry)";
             defaultAspectRatio = 16f / 9f;
             marginTop = 6f;
             marginBottom = 6f;

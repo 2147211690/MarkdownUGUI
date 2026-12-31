@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using MarkdownUGUI.Services;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -34,6 +35,9 @@ namespace MarkdownUGUI.Rendering
         private MarkdownRenderContext _context;
         private CancellationTokenSource _asyncCts;
         private int _bindVersion;
+        private MarkdownClickable _retryClickable;
+        private float _lastMeasuredWidth = float.NaN;
+        private float _lastMeasuredHeight = float.NaN;
 
         // Optional overrides used by inline flows / table cells; NaN means follow the image theme.
         private float _marginTopOverride = float.NaN;
@@ -82,6 +86,8 @@ namespace MarkdownUGUI.Rendering
             _sprite = null;
             _error = null;
             _state = string.IsNullOrEmpty(_url) ? LoadState.Failed : LoadState.Loading;
+            _lastMeasuredWidth = float.NaN;
+            _lastMeasuredHeight = float.NaN;
             ApplyThemeToContent(context);
             if (_state != LoadState.Loading)
             {
@@ -150,6 +156,9 @@ namespace MarkdownUGUI.Rendering
                 return;
             }
             _placeholderBackground = MarkdownUi.CreateImage("Placeholder", transform, Color.gray);
+            _placeholderBackground.raycastTarget = false;
+            _retryClickable = _placeholderBackground.gameObject.AddComponent<MarkdownClickable>();
+            _retryClickable.OnClick = Retry;
             _placeholderText = MarkdownUi.CreateText("PlaceholderText", transform);
             _image = MarkdownUi.CreateImage("Image", transform, Color.white);
             _image.preserveAspect = false;
@@ -219,12 +228,22 @@ namespace MarkdownUGUI.Rendering
                     {
                         message = format + " " + detail;
                     }
+                    if (!string.IsNullOrEmpty(_url) && !string.IsNullOrEmpty(theme.retryHint))
+                    {
+                        message += theme.retryHint;
+                    }
                     _placeholderText.text = message;
                 }
                 else
                 {
                     _placeholderText.text = theme.loadingText ?? string.Empty;
                 }
+            }
+            var canRetry = _state == LoadState.Failed && !string.IsNullOrEmpty(_url);
+            _placeholderBackground.raycastTarget = canRetry;
+            if (_retryClickable != null)
+            {
+                _retryClickable.Interactable = canRetry;
             }
 
             var showCaption = ResolveShowCaption(context)
@@ -261,6 +280,11 @@ namespace MarkdownUGUI.Rendering
                 ApplyFailure("empty task");
                 return;
             }
+            if (task.IsCompleted)
+            {
+                ApplyTaskResult(task, token, version, url);
+                return;
+            }
             task.ContinueWith(t =>
             {
                 var view = context != null ? context.View : null;
@@ -268,35 +292,64 @@ namespace MarkdownUGUI.Rendering
                 {
                     return;
                 }
-                view.EnqueueMainThread(() =>
-                {
-                    if (this == null || token.IsCancellationRequested || version != _bindVersion)
-                    {
-                        return;
-                    }
-                    if (t.IsCanceled)
-                    {
-                        return;
-                    }
-                    if (t.IsFaulted)
-                    {
-                        var ex = t.Exception != null ? t.Exception.GetBaseException() : null;
-                        ApplyFailure(ex != null ? ex.Message : "load failed");
-                        return;
-                    }
-                    var sprite = t.Result;
-                    if (sprite == null)
-                    {
-                        ApplyFailure("empty sprite");
-                        return;
-                    }
-                    _sprite = sprite;
-                    _state = LoadState.Loaded;
-                    MarkdownImageMetrics.RecordSprite(url, sprite);
-                    UpdateContentState(_context);
-                    RequestRelayout();
-                });
+                view.EnqueueMainThread(() => ApplyTaskResult(t, token, version, url));
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        private void ApplyTaskResult(Task<Sprite> task, CancellationToken token, int version, string url)
+        {
+            if (this == null || token.IsCancellationRequested || version != _bindVersion)
+            {
+                return;
+            }
+            if (task.IsCanceled)
+            {
+                return;
+            }
+            if (task.IsFaulted)
+            {
+                var ex = task.Exception != null ? task.Exception.GetBaseException() : null;
+                ApplyFailure(ex != null ? ex.Message : "load failed");
+                return;
+            }
+            var sprite = task.Result;
+            if (sprite == null)
+            {
+                ApplyFailure("empty sprite");
+                return;
+            }
+            _sprite = sprite;
+            _state = LoadState.Loaded;
+            MarkdownImageMetrics.RecordSprite(url, sprite);
+            UpdateContentState(_context);
+            OnVisualStateChanged();
+        }
+
+        /// <summary>Manually retry a failed image load (also wired to clicking the failed placeholder).</summary>
+        public void Retry()
+        {
+            if (_state != LoadState.Failed || _context == null || string.IsNullOrEmpty(_url))
+            {
+                return;
+            }
+            var loader = _context.Assets;
+            if (loader == null)
+            {
+                return;
+            }
+            var retryController = loader as IMarkdownAssetRetryController;
+            if (retryController != null)
+            {
+                retryController.ClearFailed(_url);
+            }
+            CancelAsync();
+            _sprite = null;
+            _error = null;
+            _state = LoadState.Loading;
+            UpdateContentState(_context);
+            OnVisualStateChanged();
+            _asyncCts = new CancellationTokenSource();
+            StartLoad(_asyncCts.Token, ++_bindVersion);
         }
 
         private void ApplyFailure(string error)
@@ -304,7 +357,22 @@ namespace MarkdownUGUI.Rendering
             _state = LoadState.Failed;
             _error = error;
             UpdateContentState(_context);
-            RequestRelayout();
+            OnVisualStateChanged();
+        }
+
+        /// <summary>Only invalidate document/table layout when the rendered image dimensions actually changed.</summary>
+        private void OnVisualStateChanged()
+        {
+            if (_context == null || float.IsNaN(_lastMeasuredWidth))
+            {
+                return;
+            }
+            var oldHeight = _lastMeasuredHeight;
+            Measure(_lastMeasuredWidth, _context);
+            if (float.IsNaN(oldHeight) || Mathf.Abs(_lastMeasuredHeight - oldHeight) > 0.5f)
+            {
+                RequestRelayout();
+            }
         }
 
         private void RequestRelayout()
@@ -343,6 +411,8 @@ namespace MarkdownUGUI.Rendering
             var showCaption = !string.IsNullOrEmpty(captionText);
             var available = MarkdownImageMetrics.ResolveAvailableWidth(context, width, _maxWidthOverride);
             var layout = MarkdownImageMetrics.Measure(context, _url, _alt, _title, available, marginTop, marginBottom, showCaption);
+            _lastMeasuredWidth = width;
+            _lastMeasuredHeight = layout.TotalHeight;
             var loaded = _state == LoadState.Loaded && _sprite != null;
 
             var x = 0f;

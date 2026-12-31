@@ -11,7 +11,7 @@ namespace MarkdownUGUI.Services
     /// <summary>
     /// Default async sprite loader: supports resource:path, file://, http(s):// and caches tasks by URL.
     /// </summary>
-    public sealed class UnityWebRequestAssetLoader : IMarkdownAssetLoader
+    public sealed class UnityWebRequestAssetLoader : IMarkdownAssetLoader, IMarkdownAssetRetryController
     {
         private readonly object _lock = new object();
         private readonly Dictionary<string, Task<Sprite>> _cache = new Dictionary<string, Task<Sprite>>(StringComparer.Ordinal);
@@ -36,7 +36,9 @@ namespace MarkdownUGUI.Services
             Task<Sprite> shared;
             lock (_lock)
             {
-                if (!_cache.TryGetValue(url, out shared) || shared.IsCanceled || shared.IsFaulted)
+                // Failed requests are kept as a negative cache entry: scrolling/re-binding the same image
+                // must not retry the network until ClearFailed(url)/ClearCache() is called explicitly.
+                if (!_cache.TryGetValue(url, out shared) || shared.IsCanceled)
                 {
                     shared = StartLoad(url);
                     _cache[url] = shared;
@@ -51,6 +53,25 @@ namespace MarkdownUGUI.Services
             {
                 _cache.Clear();
             }
+        }
+
+        /// <summary>Remove a failed cached request so the next LoadSpriteAsync starts a fresh attempt.</summary>
+        public bool ClearFailed(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return false;
+            }
+            var key = url.Trim();
+            lock (_lock)
+            {
+                if (_cache.TryGetValue(key, out var task) && (task.IsFaulted || task.IsCanceled))
+                {
+                    _cache.Remove(key);
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static bool IsSupportedUrl(string url)

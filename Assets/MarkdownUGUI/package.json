@@ -1,6 +1,6 @@
 {
   "name": "com.markdownugui.renderer",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "displayName": "MarkdownUGUI",
   "description": "Extensible streaming Markdown renderer for Unity UGUI built on Markdig and TextMeshPro: background parse worker, snapshot diff, tail healing, pacer, replaceable element renderers, theme modules, large-table scroll window and async element loading.",
   "unity": "2022.2",
