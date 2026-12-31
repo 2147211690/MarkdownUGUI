@@ -1,0 +1,551 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using MarkdownUGUI.Core.Model;
+using MarkdownUGUI.Rendering;
+using MarkdownUGUI.Services;
+using MarkdownUGUI.Theme;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace MarkdownUGUI.Tests.PlayMode
+{
+    public class RenderingTests
+    {
+        private sealed class MockClipboard : IMarkdownClipboard
+        {
+            public string Text;
+            public void SetText(string text) { Text = text; }
+            public string GetText() { return Text; }
+        }
+
+        private sealed class MockLoader : IMarkdownAssetLoader
+        {
+            public readonly Dictionary<string, TaskCompletionSource<Sprite>> Pending = new Dictionary<string, TaskCompletionSource<Sprite>>();
+
+            public Task<Sprite> LoadSpriteAsync(string url, CancellationToken cancellationToken)
+            {
+                if (!Pending.TryGetValue(url, out var tcs))
+                {
+                    tcs = new TaskCompletionSource<Sprite>();
+                    Pending[url] = tcs;
+                }
+                return tcs.Task;
+            }
+
+            public void Complete(string url, Sprite sprite)
+            {
+                Pending[url].TrySetResult(sprite);
+            }
+
+            public void Fail(string url, Exception error)
+            {
+                Pending[url].TrySetException(error);
+            }
+        }
+
+        private static MarkdownView CreateView(MarkdownTheme theme = null)
+        {
+            var canvasGo = new GameObject("TestCanvas", typeof(Canvas));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var canvasRect = (RectTransform)canvasGo.transform;
+            canvasRect.sizeDelta = new Vector2(1000f, 800f);
+            canvasRect.localScale = Vector3.one;
+
+            var scrollGo = new GameObject("Scroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+            var scrollRectTransform = (RectTransform)scrollGo.transform;
+            scrollRectTransform.SetParent(canvasRect, false);
+            scrollRectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            scrollRectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            scrollRectTransform.pivot = new Vector2(0.5f, 0.5f);
+            scrollRectTransform.sizeDelta = new Vector2(960f, 760f);
+            var scrollRect = scrollGo.GetComponent<ScrollRect>();
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+
+            var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+            var viewportRect = (RectTransform)viewport.transform;
+            viewportRect.SetParent(scrollRectTransform, false);
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+
+            var content = new GameObject("Content", typeof(RectTransform));
+            var contentRect = (RectTransform)content.transform;
+            contentRect.SetParent(viewportRect, false);
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 600f);
+
+            scrollRect.viewport = viewportRect;
+            scrollRect.content = contentRect;
+
+            Canvas.ForceUpdateCanvases();
+            var view = content.AddComponent<MarkdownView>();
+            if (theme != null)
+            {
+                view.Theme = theme;
+            }
+            view.StreamOptions.PacingOptions.BypassThreshold = 1;
+            return view;
+        }
+
+        private static IEnumerator WaitUntil(Func<bool> condition, int maxFrames = 300, string message = null)
+        {
+            for (var i = 0; i < maxFrames; i++)
+            {
+                if (condition())
+                {
+                    yield return null;
+                    yield break;
+                }
+                yield return null;
+            }
+            Assert.Fail("Condition not met: " + (message ?? "timeout"));
+        }
+
+        private static string FindAllText(GameObject root)
+        {
+            var builder = new StringBuilder();
+            var texts = root.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (var i = 0; i < texts.Length; i++)
+            {
+                builder.Append(texts[i].text).Append('\n');
+            }
+            return builder.ToString();
+        }
+
+        private static string RepeatTable(int rows, int columns)
+        {
+            var sb = new StringBuilder();
+            for (var c = 0; c < columns; c++)
+            {
+                if (c > 0) sb.Append("| ");
+                sb.Append("H").Append(c).Append(' ');
+            }
+            sb.Append('\n');
+            for (var c = 0; c < columns; c++)
+            {
+                if (c > 0) sb.Append("| ");
+                sb.Append("---");
+            }
+            sb.Append('\n');
+            for (var r = 0; r < rows - 1; r++)
+            {
+                for (var c = 0; c < columns; c++)
+                {
+                    if (c > 0) sb.Append("| ");
+                    sb.Append("R").Append(r).Append('C').Append(c).Append(' ');
+                }
+                sb.Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        [UnityTest]
+        public IEnumerator BasicBlocksRenderAndLayout()
+        {
+            var view = CreateView();
+            view.SetMarkdown("# Heading\n\nParagraph **bold** and [link](https://example.com)\n\n> quote text\n\n- item one\n- [x] task two\n\n---\n\n```csharp\nvar x = 1;\n```\n\n<div>raw</div>");
+
+            yield return WaitUntil(() => view.AppliedBlocks.Count == 7 && view.BlockViews.Count == 7 && view.ContentHeight > 0f, 300, "blocks/layout");
+            yield return null;
+
+            Assert.AreEqual(7, view.BlockViews.Count);
+            Assert.Greater(view.ContentHeight, 0f);
+            for (var i = 0; i < view.BlockViews.Count; i++)
+            {
+                var rect = view.BlockViews[i].Rect;
+                Assert.Greater(rect.sizeDelta.y, 0f, "block " + i + " height");
+                Assert.Greater(rect.sizeDelta.x, 0f, "block " + i + " width");
+            }
+
+            Assert.IsInstanceOf<HeadingBlockView>(view.BlockViews[0]);
+            var headingText = view.BlockViews[0].GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(headingText);
+            StringAssert.Contains("Heading", headingText.text);
+            Assert.AreEqual(30f, headingText.fontSize, 0.01f);
+
+            Assert.IsInstanceOf<ParagraphBlockView>(view.BlockViews[1]);
+            var paragraphText = view.BlockViews[1].GetComponent<TextMeshProUGUI>();
+            StringAssert.Contains("Paragraph", paragraphText.text);
+            StringAssert.Contains("<link=", paragraphText.text);
+            StringAssert.Contains("<b>", paragraphText.text);
+            Assert.IsNotNull(view.BlockViews[1].GetComponent<MarkdownLinkClickHandler>());
+
+            Assert.IsInstanceOf<QuoteBlockView>(view.BlockViews[2]);
+            StringAssert.Contains("quote text", FindAllText(view.BlockViews[2].gameObject));
+
+            Assert.IsInstanceOf<ListBlockView>(view.BlockViews[3]);
+            var listText = FindAllText(view.BlockViews[3].gameObject);
+            StringAssert.Contains("item one", listText);
+            StringAssert.Contains("task two", listText);
+            StringAssert.Contains("\u2022", listText);
+
+            Assert.IsInstanceOf<RuleBlockView>(view.BlockViews[4]);
+
+            Assert.IsInstanceOf<CodeBlockView>(view.BlockViews[5]);
+            StringAssert.Contains("var x = 1;", FindAllText(view.BlockViews[5].gameObject));
+
+            Assert.IsInstanceOf<HtmlBlockView>(view.BlockViews[6]);
+            StringAssert.Contains("raw", FindAllText(view.BlockViews[6].gameObject));
+        }
+
+        [UnityTest]
+        public IEnumerator StreamingHealsTailAndCompletes()
+        {
+            var view = CreateView();
+            view.Push("Hello ");
+            view.Push("**strea");
+            yield return WaitUntil(() => view.BlockViews.Count >= 1, 120, "first streaming snapshot");
+
+            var paragraphText = view.BlockViews[0].GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(paragraphText);
+            StringAssert.Contains("strea", paragraphText.text);
+            StringAssert.Contains("<b>", paragraphText.text);
+
+            view.Push("ming** world");
+            view.Complete();
+            yield return WaitUntil(() =>
+                !view.IsStreaming && view.BlockViews.Count >= 1
+                && view.BlockViews[0].GetComponent<TextMeshProUGUI>() != null
+                && view.BlockViews[0].GetComponent<TextMeshProUGUI>().text.Contains("world"), 240, "stream complete");
+            yield return null;
+
+            var finalText = view.BlockViews[0].GetComponent<TextMeshProUGUI>().text;
+            StringAssert.Contains("streaming", finalText);
+            StringAssert.Contains("<b>", finalText);
+            Assert.IsFalse(view.IsStreaming);
+
+            view.Clear();
+            yield return null;
+            Assert.AreEqual(0, view.BlockViews.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator CompletedPrefixIsFrozenWhileTailStreams()
+        {
+            var view = CreateView();
+            view.Push("# Title\n\n> Quote text\n\n- item one\n- item two\n\nFirst paragraph **bold**.");
+            yield return WaitUntil(() => view.BlockViews.Count >= 4 && view.ContentHeight > 0f, 180, "initial blocks");
+            yield return null;
+            yield return null;
+
+            var headingView = view.BlockViews[0];
+            var quoteView = view.BlockViews[1];
+            var listView = view.BlockViews[2];
+            var paragraphView = view.BlockViews[3];
+            var headingMeasures = headingView.MeasureCount;
+            var quoteMeasures = quoteView.MeasureCount;
+            var listMeasures = listView.MeasureCount;
+            var paragraphMeasures = paragraphView.MeasureCount;
+            var headingWrites = headingView.LayoutWriteCount;
+            var quoteWrites = quoteView.LayoutWriteCount;
+            var listWrites = listView.LayoutWriteCount;
+            var paragraphWrites = paragraphView.LayoutWriteCount;
+
+            view.Push("\n\nSecond paragraph starts streaming");
+            yield return WaitUntil(() => view.AppliedBlocks.Count >= 5 && view.BlockViews.Count >= 5, 180, "second paragraph");
+            yield return null;
+            view.Push(" and keeps growing with **emphasis**.");
+            yield return WaitUntil(() =>
+            {
+                if (view.AppliedBlocks.Count < 5) return false;
+                var last = view.BlockViews[view.BlockViews.Count - 1];
+                var tmp = last.GetComponent<TextMeshProUGUI>();
+                return tmp != null && tmp.text.Contains("keeps growing");
+            }, 180, "tail update");
+            yield return null;
+            yield return null;
+
+            // The completed prefix must not be re-measured or re-positioned while the tail streams.
+            Assert.AreEqual(headingMeasures, headingView.MeasureCount, "heading should stay frozen");
+            Assert.AreEqual(quoteMeasures, quoteView.MeasureCount, "quote should stay frozen");
+            Assert.AreEqual(listMeasures, listView.MeasureCount, "list should stay frozen");
+            Assert.AreEqual(paragraphMeasures, paragraphView.MeasureCount, "first paragraph should stay frozen");
+            Assert.AreEqual(headingWrites, headingView.LayoutWriteCount);
+            Assert.AreEqual(quoteWrites, quoteView.LayoutWriteCount);
+            Assert.AreEqual(listWrites, listView.LayoutWriteCount);
+            Assert.AreEqual(paragraphWrites, paragraphView.LayoutWriteCount);
+
+            var tailView = view.BlockViews[view.BlockViews.Count - 1];
+            Assert.Greater(tailView.MeasureCount, 1, "streaming tail view should be re-measured");
+        }
+
+        [UnityTest]
+        public IEnumerator CodeBlockStreamsBeforeClosingFence()
+        {
+            var view = CreateView();
+            view.Push("```csharp\nvar a = 1;");
+            yield return WaitUntil(() => view.BlockViews.Count == 1 && view.BlockViews[0] is CodeBlockView
+                && FindAllText(view.BlockViews[0].gameObject).Contains("var a = 1;"), 180, "open code stream first line");
+
+            view.Push("\nvar b = 2;");
+            yield return WaitUntil(() => view.BlockViews.Count == 1
+                && FindAllText(view.BlockViews[0].gameObject).Contains("var b = 2;"), 180, "open code stream second line");
+
+            var clickable = view.BlockViews[0].GetComponentInChildren<MarkdownClickable>(true);
+            Assert.IsNotNull(clickable);
+            Assert.IsFalse(clickable.Interactable, "copy disabled while fence is open");
+
+            view.Push("\n```");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1) return false;
+                var c = view.BlockViews[0].GetComponentInChildren<MarkdownClickable>(true);
+                return c != null && c.Interactable && FindAllText(view.BlockViews[0].gameObject).Contains("var b = 2;");
+            }, 180, "closed fence");
+            yield return null;
+            StringAssert.Contains("var a = 1;", FindAllText(view.BlockViews[0].gameObject));
+        }
+
+        [UnityTest]
+        public IEnumerator CodeBlockCopyAndOpenFenceState()
+        {
+            var view = CreateView();
+            var clipboard = new MockClipboard();
+            view.Context.Clipboard = clipboard;
+            view.SetMarkdown("```js\nlet a = 1;\n```");
+            yield return WaitUntil(() => view.BlockViews.Count == 1 && view.BlockViews[0] is CodeBlockView, 120, "code view");
+
+            var clickable = view.GetComponentInChildren<MarkdownClickable>(true);
+            Assert.IsNotNull(clickable);
+            Assert.IsTrue(clickable.Interactable);
+            clickable.OnClick.Invoke();
+            Assert.AreEqual("let a = 1;", clipboard.Text);
+            StringAssert.Contains("Copied", FindAllText(view.gameObject));
+
+            view.SetMarkdown("```js\npartial code");
+            yield return WaitUntil(() => view.BlockViews.Count == 1 && view.BlockViews[0] is CodeBlockView && view.AppliedBlocks.Count == 1
+                && view.AppliedBlocks[0] is CodeBlock code && code.IsOpen, 120, "open fence view");
+            yield return null;
+            var clickable2 = view.GetComponentInChildren<MarkdownClickable>(false);
+            Assert.IsNotNull(clickable2);
+            Assert.IsFalse(clickable2.Interactable);
+        }
+
+        [UnityTest]
+        public IEnumerator AsyncImageLoadsPlaceholderThenSprite()
+        {
+            var view = CreateView();
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("before\n\n![alt text](mock://img)\n\nafter");
+            yield return WaitUntil(() => view.BlockViews.Count == 3 && view.BlockViews[1] is ImageBlockView, 120, "image block");
+
+            var imageView = (ImageBlockView)view.BlockViews[1];
+            yield return WaitUntil(() => imageView.Rect.sizeDelta.y > 0f, 120, "placeholder height");
+            var placeholderHeight = imageView.Rect.sizeDelta.y;
+            Assert.Greater(placeholderHeight, 40f);
+            Assert.IsTrue(loader.Pending.ContainsKey("mock://img"));
+
+            var texture = new Texture2D(200, 100, TextureFormat.RGBA32, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, 200f, 100f), new Vector2(0.5f, 0.5f), 100f);
+            loader.Complete("mock://img", sprite);
+            yield return WaitUntil(() => imageView.Rect.sizeDelta.y > 0f && Mathf.Abs(imageView.Rect.sizeDelta.y - placeholderHeight) > 1f, 180, "image relayout");
+            yield return null;
+
+            var loadedHeight = imageView.Rect.sizeDelta.y;
+            Assert.Less(loadedHeight, placeholderHeight);
+            var images = imageView.GetComponentsInChildren<Image>(true);
+            var foundSprite = false;
+            for (var i = 0; i < images.Length; i++)
+            {
+                if (images[i].enabled && images[i].sprite == sprite)
+                {
+                    foundSprite = true;
+                }
+            }
+            Assert.IsTrue(foundSprite, "loaded sprite assigned to image");
+        }
+
+        [UnityTest]
+        public IEnumerator AsyncImageFailureShowsFallback()
+        {
+            var view = CreateView();
+            var loader = new MockLoader();
+            view.Context.Assets = loader;
+            view.SetMarkdown("![broken](mock://bad)");
+            yield return WaitUntil(() => view.BlockViews.Count == 1 && view.BlockViews[0] is ImageBlockView, 120, "image block");
+            var imageView = (ImageBlockView)view.BlockViews[0];
+            yield return null;
+            loader.Fail("mock://bad", new Exception("network down"));
+            yield return WaitUntil(() => FindAllText(imageView.gameObject).Contains("unavailable") || FindAllText(imageView.gameObject).Contains("network down"), 180, "error text");
+            yield return null;
+            Assert.Greater(imageView.Rect.sizeDelta.y, 40f);
+        }
+
+        [UnityTest]
+        public IEnumerator StreamingInlineTableKeepsCellTextAboveRowBackgrounds()
+        {
+            var view = CreateView();
+            var sb = new StringBuilder();
+            sb.Append("| C0 | C1 | C2 | C3 | C4 | C5 | C6 | C7 |\n|---|---|---|---|---|---|---|---|\n");
+            for (var r = 0; r < 10; r++)
+            {
+                sb.Append("| ");
+                for (var c = 0; c < 8; c++)
+                {
+                    if (c > 0) sb.Append(" | ");
+                    sb.Append('R').Append(r).Append('C').Append(c);
+                }
+                sb.Append(" |\n");
+            }
+            var markdown = sb.ToString();
+            const int chunk = 3;
+            for (var i = 0; i < markdown.Length; i += chunk)
+            {
+                view.Push(markdown.Substring(i, Mathf.Min(chunk, markdown.Length - i)));
+                yield return null;
+            }
+            view.Complete();
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || !(view.BlockViews[0] is MarkdownTableView t)) return false;
+                return !view.IsStreaming && t.LastLayout != null && t.LastLayout.RowCount == 11 && t.LastLayout.ColumnCount == 8;
+            }, 240, "streamed inline table");
+
+            var table = (MarkdownTableView)view.BlockViews[0];
+            Assert.IsFalse(table.IsScrollWindowMode);
+            var maxBackgroundSibling = -1;
+            var backgrounds = table.GetComponentsInChildren<Image>(true);
+            for (var i = 0; i < backgrounds.Length; i++)
+            {
+                if (backgrounds[i].gameObject.activeInHierarchy && backgrounds[i].name == "RowBackground")
+                {
+                    maxBackgroundSibling = Mathf.Max(maxBackgroundSibling, backgrounds[i].transform.GetSiblingIndex());
+                }
+            }
+            var activeCells = 0;
+            var texts = table.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (var i = 0; i < texts.Length; i++)
+            {
+                if (texts[i].gameObject.activeInHierarchy && texts[i].name == "Cell")
+                {
+                    activeCells++;
+                    Assert.Greater(texts[i].transform.GetSiblingIndex(), maxBackgroundSibling,
+                        "cell text must render above every row background: " + texts[i].text);
+                }
+            }
+            Assert.AreEqual(88, activeCells);
+        }
+
+        [UnityTest]
+        public IEnumerator TableInlineAndLargeScrollWindow()
+        {
+            var view = CreateView();
+            view.SetMarkdown("| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |");
+            yield return WaitUntil(() => view.BlockViews.Count == 1 && view.BlockViews[0] is MarkdownTableView, 120, "inline table");
+            yield return null;
+            var inlineTable = (MarkdownTableView)view.BlockViews[0];
+            Assert.IsFalse(inlineTable.IsScrollWindowMode);
+            Assert.IsNotNull(inlineTable.LastLayout);
+            Assert.AreEqual(2, inlineTable.LastLayout.ColumnCount);
+            Assert.Greater(inlineTable.LastLayout.ColumnWidths[0], 0f);
+            Assert.Greater(inlineTable.Rect.sizeDelta.y, 0f);
+            Assert.IsNull(inlineTable.ScrollWindow);
+
+            view.SetMarkdown(RepeatTable(30, 4));
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1) return false;
+                var table = view.BlockViews[0] as MarkdownTableView;
+                return table != null && table.IsScrollWindowMode && table.ScrollWindow != null && table.ScrollWindow.WindowHeight > 0f;
+            }, 180, "large table window");
+            yield return null;
+
+            var largeTable = (MarkdownTableView)view.BlockViews[0];
+            var window = largeTable.ScrollWindow;
+            Assert.IsTrue(window.IsStickyHeader);
+            Assert.IsTrue(window.VerticalOverflow);
+            Assert.IsTrue(window.WindowHeight <= 360.01f);
+            Assert.Greater(window.ActiveRowSlotCount, 0);
+            Assert.Less(window.ActiveRowSlotCount, largeTable.LastLayout.RowCount);
+            Assert.IsTrue(window.HeaderRoot.gameObject.activeSelf);
+            Assert.IsNotNull(window.BodyScroll);
+
+            window.SetBodyScrollNormalized(0.5f);
+            yield return null;
+            Assert.Greater(window.ActiveRowSlotCount, 0);
+            Assert.Less(window.ActiveRowSlotCount, largeTable.LastLayout.RowCount);
+            Assert.IsTrue(window.HeaderRoot.gameObject.activeSelf);
+        }
+
+        [UnityTest]
+        public IEnumerator FittingTableRendersInlineWithoutScrollWindow()
+        {
+            var view = CreateView();
+            view.SetMarkdown(RepeatTable(9, 3));
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1) return false;
+                var table = view.BlockViews[0] as MarkdownTableView;
+                return table != null && table.LastLayout != null && table.LastLayout.RowCount == 9 && view.ContentHeight > 0f;
+            }, 180, "fitting table");
+            yield return null;
+
+            var table = (MarkdownTableView)view.BlockViews[0];
+            Assert.IsFalse(table.IsScrollWindowMode, "table fitting maxHeight and width must stay inline");
+            Assert.IsNull(table.ScrollWindow, "inline table must not create a scroll window");
+            Assert.LessOrEqual(table.LastLayout.TableHeight, 360f);
+            // Document padding is 16 + 16 so the inline table fills the full 928px content width.
+            Assert.AreEqual(928f, table.LastLayout.TableWidth, 1.5f);
+            // No nested ScrollRect means the mouse wheel over the table scrolls the document normally.
+            Assert.AreEqual(0, view.GetComponentsInChildren<ScrollRect>(true).Length);
+        }
+
+        [UnityTest]
+        public IEnumerator TableHorizontalOverflowUsesScrollWindow()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Table.minColumnWidth = 400f;
+            theme.Table.maxColumnWidth = 600f;
+            var view = CreateView(theme);
+            view.SetMarkdown("| A | B | C |\n|---|---|---|\n| 1 | 2 | 3 |");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1) return false;
+                var table = view.BlockViews[0] as MarkdownTableView;
+                return table != null && table.IsScrollWindowMode && table.ScrollWindow != null && table.ScrollWindow.WindowHeight > 0f;
+            }, 180, "wide table window");
+            yield return null;
+
+            var tableWindow = (MarkdownTableView)view.BlockViews[0];
+            Assert.IsTrue(tableWindow.IsScrollWindowMode);
+            Assert.IsTrue(tableWindow.ScrollWindow.HorizontalOverflow);
+            Assert.IsFalse(tableWindow.ScrollWindow.VerticalOverflow);
+            Assert.IsFalse(tableWindow.ScrollWindow.VerticalScrollbarReserved);
+            Assert.Greater(tableWindow.LastLayout.TableWidth, 1000f);
+        }
+
+        [UnityTest]
+        public IEnumerator StreamingTableKeepsExistingContentAndSwitchesToWindow()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            theme.Table.scrollWindow.maxHeight = 200f;
+            var view = CreateView(theme);
+            view.SetMarkdown(RepeatTable(4, 3));
+            yield return WaitUntil(() =>
+                view.BlockViews.Count == 1 && view.BlockViews[0] is MarkdownTableView
+                && !((MarkdownTableView)view.BlockViews[0]).IsScrollWindowMode, 180, "small table");
+            yield return null;
+
+            view.SetMarkdown(RepeatTable(9, 3));
+            yield return WaitUntil(() =>
+                view.BlockViews.Count == 1 && view.BlockViews[0] is MarkdownTableView
+                && ((MarkdownTableView)view.BlockViews[0]).IsScrollWindowMode, 180, "switched large table");
+            yield return null;
+            Assert.IsTrue(((MarkdownTableView)view.BlockViews[0]).IsScrollWindowMode);
+        }
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "com.markdownugui.renderer",
+  "version": "1.0.0",
+  "displayName": "MarkdownUGUI",
+  "description": "Extensible streaming Markdown renderer for Unity UGUI built on Markdig and TextMeshPro: background parse worker, snapshot diff, tail healing, pacer, replaceable element renderers, theme modules, large-table scroll window and async element loading.",
+  "unity": "2022.2",
+  "keywords": [
+    "markdown",
+    "ugui",
+    "textmeshpro",
+    "streaming",
+    "markdig",
+    "ui"
+  ],
+  "author": {
+    "name": "Noper",
+    "url": "https://github.com/2147211690"
+  },
+  "dependencies": {
+    "com.unity.textmeshpro": "3.0.6",
+    "com.unity.ugui": "1.0.0"
+  }
+}

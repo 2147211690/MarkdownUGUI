@@ -1,0 +1,18 @@
+* text=auto
+
+# Keep developer scripts and sources in LF
+*.sh text eol=lf
+*.cs text eol=lf
+*.asmdef text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Unity / binary assets
+*.dll binary
+*.unitypackage binary
+*.png binary
+*.jpg binary
+*.ttf binary
+*.pdf binary

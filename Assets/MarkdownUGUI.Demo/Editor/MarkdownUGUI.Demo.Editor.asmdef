@@ -1,0 +1,20 @@
+{
+    "name": "MarkdownUGUI.Demo.Editor",
+    "rootNamespace": "MarkdownUGUI.Demo.Editor",
+    "references": [
+        "MarkdownUGUI.Demo",
+        "MarkdownUGUI.Runtime",
+        "MarkdownUGUI.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

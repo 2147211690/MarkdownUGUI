@@ -1,0 +1,16 @@
+{
+    "name": "MarkdownUGUI.Packaging.Editor",
+    "rootNamespace": "MarkdownUGUI.Packaging",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

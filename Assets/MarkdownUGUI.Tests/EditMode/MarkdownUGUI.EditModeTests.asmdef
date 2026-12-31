@@ -1,0 +1,26 @@
+{
+    "name": "MarkdownUGUI.EditModeTests",
+    "rootNamespace": "MarkdownUGUI.Tests",
+    "references": [
+        "MarkdownUGUI.Core",
+        "MarkdownUGUI.Runtime",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Markdig.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}
