@@ -421,6 +421,7 @@ namespace MarkdownUGUI.Rendering
             var style = new MarkdownTextTheme
             {
                 font = html.font != null ? html.font : baseStyle.font,
+                spriteAsset = baseStyle.spriteAsset,
                 fontSize = html.fontSize,
                 color = html.color,
                 fontStyle = FontStyles.Normal,
@@ -494,6 +495,7 @@ namespace MarkdownUGUI.Rendering
             var style = new MarkdownTextTheme
             {
                 font = code.codeFont != null ? code.codeFont : baseStyle.font,
+                spriteAsset = baseStyle.spriteAsset,
                 fontSize = code.codeFontSize,
                 color = code.codeTextColor,
                 fontStyle = FontStyles.Normal,
@@ -568,6 +570,7 @@ namespace MarkdownUGUI.Rendering
             var style = new MarkdownTextTheme
             {
                 font = html.font != null ? html.font : baseStyle.font,
+                spriteAsset = baseStyle.spriteAsset,
                 fontSize = html.fontSize,
                 color = html.color,
                 fontStyle = FontStyles.Normal,

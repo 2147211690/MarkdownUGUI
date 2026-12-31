@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 (2027-01-01)
+
+### Added
+
+- `MarkdownTextTheme.spriteAsset` (`TMP_SpriteAsset`) applied to all theme-driven TMP text (paragraphs, headings,
+  lists, quotes, table cells, inline flows, code labels, placeholders, etc.).
+- Bundled comprehensive free emoji sprite asset set: full Twemoji set (4009 sprites, CC-BY 4.0) packed into six
+  2048x2048 TMP sprite atlases (`Resources/MarkdownSprites/Twemoji_0..5.asset`) chained through
+  `fallbackSpriteAssets`. `MarkdownDefaultAssets.DefaultSpriteAsset` loads `Twemoji_0` as the theme default; setting
+  `theme.Text.spriteAsset` to null falls back to the bundled set, and `ResetToDefaults()` restores it.
+
 ## 1.1.2 (2027-01-01)
 
 ### Added

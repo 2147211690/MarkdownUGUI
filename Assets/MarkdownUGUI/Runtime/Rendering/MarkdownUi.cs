@@ -10,6 +10,15 @@ namespace MarkdownUGUI.Rendering
     {
         private static TMP_FontAsset _fallbackFont;
 
+        public static TMP_SpriteAsset ResolveSpriteAsset(TMP_SpriteAsset preferred)
+        {
+            if (preferred != null)
+            {
+                return preferred;
+            }
+            return MarkdownDefaultAssets.DefaultSpriteAsset;
+        }
+
         public static TMP_FontAsset ResolveFont(TMP_FontAsset preferred, IMarkdownLogger logger)
         {
             if (preferred != null)
@@ -116,6 +125,7 @@ namespace MarkdownUGUI.Rendering
             bool? wrapOverride = null)
         {
             text.font = ResolveFont(style.font, logger);
+            text.spriteAsset = ResolveSpriteAsset(style.spriteAsset);
             text.fontSize = fontSizeOverride ?? style.fontSize;
             text.color = colorOverride ?? style.color;
             text.fontStyle = fontStyleOverride ?? style.fontStyle;

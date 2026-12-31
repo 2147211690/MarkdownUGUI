@@ -95,6 +95,7 @@ namespace MarkdownUGUI.Theme
             }
             if (document == null) document = new MarkdownDocumentTheme();
             if (text == null) text = new MarkdownTextTheme();
+            if (text.spriteAsset == null) text.spriteAsset = MarkdownDefaultAssets.DefaultSpriteAsset;
             if (heading == null) heading = new MarkdownHeadingTheme();
             if (inline == null) inline = new MarkdownInlineTheme();
             if (paragraph == null) paragraph = new MarkdownParagraphTheme();

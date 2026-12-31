@@ -8,6 +8,8 @@ namespace MarkdownUGUI.Theme
     public class MarkdownTextTheme : MarkdownElementTheme
     {
         public TMP_FontAsset font;
+        /// <summary>Optional TMP sprite asset used for emoji and &lt;sprite&gt; tags (defaults to bundled Twemoji).</summary>
+        public TMP_SpriteAsset spriteAsset;
         public float fontSize = 16f;
         public Color color = MarkdownPalette.Text;
         public FontStyles fontStyle = FontStyles.Normal;
@@ -22,6 +24,7 @@ namespace MarkdownUGUI.Theme
         public override void ResetToDefaults()
         {
             font = null;
+            spriteAsset = MarkdownDefaultAssets.DefaultSpriteAsset;
             fontSize = 16f;
             color = MarkdownPalette.Text;
             fontStyle = FontStyles.Normal;

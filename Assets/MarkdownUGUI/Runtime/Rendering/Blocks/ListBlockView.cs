@@ -80,6 +80,7 @@ namespace MarkdownUGUI.Rendering
                 var row = _rows[i];
                 var marker = row.Marker;
                 marker.font = MarkdownUi.ResolveFont(theme.Text.font, context.Logger);
+                marker.spriteAsset = MarkdownUi.ResolveSpriteAsset(theme.Text.spriteAsset);
                 marker.fontSize = theme.Text.fontSize * Mathf.Max(0.1f, listTheme.markerFontSizeScale);
                 marker.color = listTheme.markerColor;
                 marker.fontStyle = FontStyles.Normal;

@@ -253,6 +253,7 @@ namespace MarkdownUGUI.Rendering
     public sealed class MarkdownInlineFlowStyle
     {
         public TMP_FontAsset font;
+        public TMP_SpriteAsset spriteAsset;
         public float fontSize = 16f;
         public Color color = MarkdownPalette.Text;
         public FontStyles fontStyle = FontStyles.Normal;
@@ -285,6 +286,7 @@ namespace MarkdownUGUI.Rendering
             return new MarkdownInlineFlowStyle
             {
                 font = MarkdownUi.ResolveFont(text.font, context.Logger),
+                spriteAsset = MarkdownUi.ResolveSpriteAsset(text.spriteAsset),
                 fontSize = fontSizeOverride ?? text.fontSize,
                 color = colorOverride ?? text.color,
                 fontStyle = fontStyleOverride ?? text.fontStyle,
@@ -368,6 +370,7 @@ namespace MarkdownUGUI.Rendering
         {
             var hash = new FingerprintBuilder();
             hash.Add(font != null ? font.GetInstanceID() : 0);
+            hash.Add(spriteAsset != null ? spriteAsset.GetInstanceID() : 0);
             AddFloat(ref hash, fontSize);
             AddColor(ref hash, color);
             hash.Add((int)fontStyle);
@@ -942,6 +945,7 @@ namespace MarkdownUGUI.Rendering
                 return;
             }
             text.font = style.font != null ? style.font : MarkdownUi.ResolveFont(null, context != null ? context.Logger : null);
+            text.spriteAsset = MarkdownUi.ResolveSpriteAsset(style.spriteAsset);
             text.fontSize = style.fontSize;
             text.color = style.color;
             text.fontStyle = style.fontStyle;

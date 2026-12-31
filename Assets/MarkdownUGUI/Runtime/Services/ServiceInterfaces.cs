@@ -99,6 +99,7 @@ namespace MarkdownUGUI.Services
             rect.anchorMax = Vector2.zero;
             rect.sizeDelta = Vector2.zero;
             _text = go.AddComponent<TextMeshProUGUI>();
+            _text.spriteAsset = MarkdownUGUI.Theme.MarkdownDefaultAssets.DefaultSpriteAsset;
             _text.raycastTarget = false;
             _text.richText = true;
             _text.enableWordWrapping = true;

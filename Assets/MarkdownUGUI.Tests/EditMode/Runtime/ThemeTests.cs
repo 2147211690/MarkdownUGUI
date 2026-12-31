@@ -1,5 +1,6 @@
 using MarkdownUGUI.Theme;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 
 namespace MarkdownUGUI.Tests.Runtime
@@ -141,6 +142,34 @@ namespace MarkdownUGUI.Tests.Runtime
             Assert.IsNotNull(table.image);
             Assert.IsTrue(table.image.enabled);
             Assert.Greater(table.image.preferredWidth, 0f);
+        }
+
+        [Test]
+        public void TextThemeDefaultsToBundledTwemojiSpriteAsset()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            Assert.IsNotNull(theme.Text.spriteAsset, "Text theme should default to bundled Twemoji sprite asset");
+            Assert.AreSame(MarkdownDefaultAssets.DefaultSpriteAsset, theme.Text.spriteAsset);
+            var totalSprites = 0;
+            var chainLength = 0;
+            var current = theme.Text.spriteAsset;
+            while (current != null)
+            {
+                chainLength++;
+                totalSprites += current.spriteCharacterTable.Count;
+                current = current.fallbackSpriteAssets != null && current.fallbackSpriteAssets.Count > 0
+                    ? current.fallbackSpriteAssets[0]
+                    : null;
+            }
+            Assert.AreEqual(6, chainLength);
+            Assert.AreEqual(4009, totalSprites);
+            var smile = TMP_FontAssetUtilities.GetSpriteCharacterFromSpriteAsset(0x1F600u, theme.Text.spriteAsset, true);
+            Assert.IsNotNull(smile);
+            Assert.AreEqual("1f600", smile.name);
+
+            theme.Text.spriteAsset = null;
+            theme.Text.ResetToDefaults();
+            Assert.IsNotNull(theme.Text.spriteAsset);
         }
 
         [Test]

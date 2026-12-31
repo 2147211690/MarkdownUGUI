@@ -9,7 +9,7 @@
 - **Markdig 语法核心**：Markdig 0.41.3（netstandard2.1），内置 GFM 核心扩展（PipeTables、TaskLists、Strikethrough/EmphasisExtras、AutoLinks、Mathematics），可通过插件追加 Markdig 扩展与自定义节点映射。
 - **流式渲染**：任意线程 `Push` / `Complete`；入口合并、后台单线程解析（单飞 + 脏标跳过中间版本）、不可变快照、块级稳定 key/指纹 diff、视图复用、未闭合语法尾修复、`StreamPacer` 平滑节奏、可选跟随尾部与流式光标。
 - **所有元素可替换 / 可扩展**：块级 `IMarkdownBlockRenderer<T>`、行内 `IMarkdownInlineRenderer<T>`、按围栏语言替换 `RegisterFence`、按 `ElementKey` 注册、fallback 渲染器；不修改库代码即可新增元素。
-- **主题体系**：`MarkdownTheme`（ScriptableObject）+ 可序列化 `MarkdownElementTheme` 模块；提供完整默认实现；自定义元素主题可继承内置模块或 `MarkdownElementTheme`，在自定义主题子类 `EnsureDefaults()` 中 `RegisterElement` 或用 `theme.Set<T>()` 注册。
+- **主题体系**：`MarkdownTheme`（ScriptableObject）+ 可序列化 `MarkdownElementTheme` 模块；提供完整默认实现；文本主题 `Text` 内置 `TMP_SpriteAsset` 字段并默认配置包内 Twemoji 全面免费表情图集（4009 个 emoji，6 张图集通过 `fallbackSpriteAssets` 链式回退）；自定义元素主题可继承内置模块或 `MarkdownElementTheme`，在自定义主题子类 `EnsureDefaults()` 中 `RegisterElement` 或用 `theme.Set<T>()` 注册。
 - **表格滑动窗口**：仅当表格实际渲染高度超过 `maxHeight` 或宽度超出可渲染宽度时，才自动把表格放进**文档内的有界滑动窗口**（不是弹窗）：表头吸顶、横纵滚动条、行虚拟化、滚轮转发；表头/表内容文字布局、颜色、字号、内边距、对齐、边框、滚动条全部由 `MarkdownTableTheme` 配置。能完整放下的表格保持内联，不创建嵌套滚动窗口。
 - **统一的行内图片与异步元素**：图片保持为行内 `LinkInline` 节点，不再提升为独立图片块；段落、标题、列表、引用与表格单元格统一由 `MarkdownInlineFlow` 分段渲染文本和图片，每张图片由 `MarkdownImageView` 异步加载并独立测量/重布局；`Image.inlineLayout` 支持“每遇到图片就换行渲染”（默认）或“渲染到原地与文本流式排列”，`Image.inlineMaxWidth` 限制图片面积；`IMarkdownAssetLoader` 具备取消与重绑定版本守卫，图表/公式/高亮等自定义块可复用 `RunAsync`。
 - **高解耦**：`MarkdownUGUI.Core` 不依赖 UnityEngine；`MarkdownUGUI.Runtime` 通过 `MarkdownRenderContext` 注入全部服务与注册表；`IMarkdownPlugin` 打包解析扩展 + 渲染器 + 服务 + 主题默认值。
@@ -79,6 +79,7 @@ Assets/MarkdownUGUI.Tests/      EditMode / PlayMode 测试
 var theme = MarkdownTheme.CreateDefault();
 theme.DocumentTheme.paddingLeft = 24;
 theme.Text.fontSize = 16;
+theme.Text.spriteAsset = MarkdownDefaultAssets.DefaultSpriteAsset; // 默认即内置 Twemoji 图集，可替换为自定义 TMP_SpriteAsset
 theme.Inline.linkColor = Color.blue;
 theme.Table.scrollWindow.maxHeight = 320;
 
@@ -95,6 +96,14 @@ theme.Table.image.marginBottom = 2f;
 ```
 
 主题模块：`DocumentTheme`（内边距/最大宽度/背景）、`Text`、`Heading`（H1–H6 独立字号/颜色/对齐/上下间距）、`Inline`（粗体/斜体/删除线/行内代码/链接/行内 HTML/行内数学）、`Paragraph`、`Quote`、`List`（符号、有序格式、缩进、任务勾选框）、`CodeBlock`（背景/边框/内边距/头部/复制按钮/代码字体与配色）、`Table`（含 `Table.image` 表格图片设置）、`Image`（含 `inlineLayout` / `inlineMaxWidth` / `inlineVerticalAlignment` / `maxWidth` / `maxHeight` / 占位与标题样式）、`Rule`、`Html`、`Streaming`（光标/闪烁/跟随尾部）、`Spacing`。
+
+### 默认表情精灵图集（Text.spriteAsset）
+
+- `MarkdownTextTheme.spriteAsset` 是 `TMP_SpriteAsset` 字段；所有由文本主题生成的 TMP 文本（段落、标题、列表、引用、表格单元格、行内流、代码标签等）都会自动应用。
+- 默认值为包内 `Resources/MarkdownSprites/Twemoji_0.asset`：Twemoji 全面免费表情集（4009 个，CC-BY 4.0），分为 6 个 2048×2048 图集，`Twemoji_0` 通过 `fallbackSpriteAssets` 依次链接 `Twemoji_1..5`。
+- 单码点 emoji（包括代理对，如 😀 `1f600`）直接写在 Markdown 文本中即可由 TMP 自动匹配精灵；多码点组合序列受 TMP 3.x 文本解析限制，可按名称从图集中查找/通过自定义行内渲染器输出 `<sprite name="1f600">`。
+- 可在主题中设置 `theme.Text.spriteAsset = mySpriteAsset` 替换；置空时会回退到默认 Twemoji；`theme.Text.ResetToDefaults()` 也会恢复默认图集。
+- 图集来源与许可见 `Resources/MarkdownSprites/TWEMOJI-LICENSE.txt` 与 `Plugins/THIRD-PARTY-NOTICES.md`。
 
 修改主题字段后调用 `theme.NotifyChanged()`（或重新赋 `view.Theme`）即可让现有视图重新套用主题并重排。
 

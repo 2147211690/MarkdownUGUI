@@ -714,6 +714,37 @@ namespace MarkdownUGUI.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TextThemeSpriteAssetAppliesToRenderedText()
+        {
+            var theme = MarkdownTheme.CreateDefault();
+            Assert.IsNotNull(theme.Text.spriteAsset);
+            var view = CreateView(theme);
+            view.SetMarkdown("Smile \U0001F600 now");
+            yield return WaitUntil(() =>
+            {
+                if (view.BlockViews.Count != 1 || view.BlockViews[0] is not ParagraphBlockView) return false;
+                var tmp = view.BlockViews[0].GetComponent<TextMeshProUGUI>();
+                return tmp != null && tmp.text.Contains("Smile");
+            }, 180, "paragraph text with emoji");
+            yield return null;
+
+            var text = view.BlockViews[0].GetComponent<TextMeshProUGUI>();
+            Assert.AreSame(theme.Text.spriteAsset, text.spriteAsset, "TMP text must receive the theme sprite asset");
+            text.ForceMeshUpdate();
+            var hasSprite = false;
+            var info = text.textInfo;
+            for (var i = 0; i < info.characterCount; i++)
+            {
+                if (info.characterInfo[i].elementType == TMP_TextElementType.Sprite)
+                {
+                    hasSprite = true;
+                    break;
+                }
+            }
+            Assert.IsTrue(hasSprite, "single-codepoint emoji should resolve to the default Twemoji sprite asset");
+        }
+
+        [UnityTest]
         public IEnumerator StreamingParagraphInlineImageKeepsImageRowAcrossUpdates()
         {
             var view = CreateView();

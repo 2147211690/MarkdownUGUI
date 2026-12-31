@@ -56,3 +56,12 @@ Google's libwebp library (https://chromium.googlesource.com/webm/libwebp).
   materials provided with the distribution; (3) neither the name of Google Inc. nor the names of its contributors
   may be used to endorse or promote products derived from this software without specific prior written permission.
   THIS SOFTWARE IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND.
+
+## Twemoji emoji graphics
+
+`Resources/MarkdownSprites/Twemoji_*.png` and `Resources/MarkdownSprites/Twemoji_*.asset` contain emoji
+graphics derived from Twemoji (https://github.com/jdecked/twemoji), Copyright (c) Twitter, Inc. and other
+contributors. The graphics are licensed under Creative Commons Attribution 4.0 International (CC-BY 4.0):
+https://creativecommons.org/licenses/by/4.0/. The emoji PNGs were packed into 72 px TMP sprite atlases and
+TMP_SpriteAsset metadata was generated for MarkdownUGUI. Full license text is included in
+`Resources/MarkdownSprites/TWEMOJI-LICENSE.txt`.

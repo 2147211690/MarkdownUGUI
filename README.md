@@ -12,6 +12,7 @@
 - **主题体系**：`MarkdownTheme`（ScriptableObject）+ 可序列化 `MarkdownElementTheme` 模块，内置完整默认主题；自定义元素主题可继承内置模块，并通过自定义主题子类或 `theme.Set<T>()` 注册。
 - **表格与大表格滑动窗口**：表头/表内容独立文字布局与配色主题；仅当表格高度超过 `maxHeight` 或宽度超过可渲染宽度时，才在文档内启用带吸顶表头、横纵滚动条和行虚拟化的滑动窗口。
 - **异步元素**：`IMarkdownAssetLoader` + 异步视图生命周期（取消、重绑定校验、完成后主线程应用与重布局）；图片默认异步加载，`http://` 图片支持 `HttpClient` 回退。
+- **默认表情精灵图集**：文本主题 `MarkdownTextTheme.spriteAsset` 内置 TMP 精灵图集字段，默认配置包内 Twemoji 全面免费表情图集（4009 个 emoji，6 张图集链式回退），所有 TMP 文本自动应用，可替换为自定义 `TMP_SpriteAsset`。
 - **高解耦**：`MarkdownUGUI.Core` 不依赖 UnityEngine；`MarkdownUGUI.Runtime` 通过 `MarkdownRenderContext` 注入全部服务与注册表。
 
 详细文档见 [Assets/MarkdownUGUI/README.md](Assets/MarkdownUGUI/README.md)。

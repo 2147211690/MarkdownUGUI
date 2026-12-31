@@ -110,6 +110,7 @@ namespace MarkdownUGUI.Rendering
                 lineSpacingOverride: theme.codeLineSpacing,
                 wrapOverride: theme.wordWrap);
             _codeText.font = MarkdownUi.ResolveFont(theme.codeFont != null ? theme.codeFont : baseStyle.font, context.Logger);
+            _codeText.spriteAsset = MarkdownUi.ResolveSpriteAsset(baseStyle.spriteAsset);
             _codeText.raycastTarget = false;
 
             var code = Node as CodeBlock;
