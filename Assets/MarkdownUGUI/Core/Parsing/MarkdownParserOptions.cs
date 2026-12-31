@@ -27,11 +27,6 @@ namespace MarkdownUGUI.Core.Parsing
         public bool EmphasisExtras { get; set; } = true;
         public bool AutoLinks { get; set; } = true;
         public bool Mathematics { get; set; } = true;
-        /// <summary>
-        /// Promote paragraphs that contain only image(s) to an ImageBlock (one image) or ImageGroupBlock
-        /// (multiple images on consecutive lines, e.g. several <c>![alt](url)</c> lines without blank lines).
-        /// Paragraphs mixing images with other inline content stay paragraphs.
-        /// </summary>
         public bool PromoteStandaloneImage { get; set; } = true;
 
         /// <summary>Extra pipeline configuration (e.g. UseCustomContainers) applied after built-in switches.</summary>

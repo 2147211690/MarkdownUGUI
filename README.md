@@ -11,7 +11,7 @@
 - **元素渲染可替换、可扩展**：块级 / 行内 / 代码围栏 / 按 `ElementKey` 注册渲染器；不修改库代码即可新增或替换任意 Markdown 元素。
 - **主题体系**：`MarkdownTheme`（ScriptableObject）+ 可序列化 `MarkdownElementTheme` 模块，内置完整默认主题；自定义元素主题可继承内置模块，并通过自定义主题子类或 `theme.Set<T>()` 注册。
 - **表格与大表格滑动窗口**：表头/表内容独立文字布局与配色主题；仅当表格高度超过 `maxHeight` 或宽度超过可渲染宽度时，才在文档内启用带吸顶表头、横纵滚动条和行虚拟化的滑动窗口。
-- **异步元素**：`IMarkdownAssetLoader` + 异步视图生命周期（取消、重绑定校验、完成后主线程应用与重布局）；独立图片行与连续多行图片默认异步加载并纵向堆叠，`http://` 图片支持 `HttpClient` 回退。
+- **异步元素**：`IMarkdownAssetLoader` + 异步视图生命周期（取消、重绑定校验、完成后主线程应用与重布局）；图片默认异步加载，`http://` 图片支持 `HttpClient` 回退。
 - **高解耦**：`MarkdownUGUI.Core` 不依赖 UnityEngine；`MarkdownUGUI.Runtime` 通过 `MarkdownRenderContext` 注入全部服务与注册表。
 
 详细文档见 [Assets/MarkdownUGUI/README.md](Assets/MarkdownUGUI/README.md)。

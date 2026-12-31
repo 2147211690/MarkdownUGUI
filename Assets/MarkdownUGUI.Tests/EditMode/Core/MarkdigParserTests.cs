@@ -126,24 +126,6 @@ namespace MarkdownUGUI.Tests.Core
         }
 
         [Test]
-        public void GroupsConsecutiveImageLinesIntoImageGroup()
-        {
-            var text = "![one](http://example.com/1)\n![two](http://example.com/2)\n![three](http://example.com/3)";
-            var snapshot = Parse(text);
-            Assert.AreEqual(1, snapshot.Blocks.Count);
-            var group = snapshot.Blocks[0] as ImageGroupBlock;
-            Assert.IsNotNull(group);
-            Assert.AreEqual(3, group.Images.Count);
-            Assert.AreEqual("one", group.Images[0].Alt);
-            Assert.AreEqual("http://example.com/1", group.Images[0].Url);
-            Assert.AreEqual("two", group.Images[1].Alt);
-            Assert.AreEqual("three", group.Images[2].Alt);
-            Assert.AreNotEqual(group.Images[0].StableKey, group.Images[1].StableKey);
-            Assert.AreNotEqual(group.Images[1].StableKey, group.Images[2].StableKey);
-            Assert.AreNotEqual(0, group.Fingerprint);
-        }
-
-        [Test]
         public void ParsesHtmlAndUnknownCustomBlocksSafely()
         {
             var snapshot = Parse("<div>raw</div>\n\nNext paragraph");

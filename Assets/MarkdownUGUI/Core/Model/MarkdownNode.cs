@@ -274,21 +274,6 @@ namespace MarkdownUGUI.Core.Model
         public string Title { get; }
     }
 
-    /// <summary>
-    /// A paragraph containing only images on their own lines (for example three consecutive
-    /// <c>![alt](url)</c> lines). Each image renders as a standalone asynchronous ImageBlock stacked vertically.
-    /// </summary>
-    public sealed class ImageGroupBlock : MarkdownBlock
-    {
-        public ImageGroupBlock(SourceSpan span, ImageBlock[] images)
-            : base(span, "image-group")
-        {
-            Images = images ?? Array.Empty<ImageBlock>();
-        }
-
-        public IReadOnlyList<ImageBlock> Images { get; }
-    }
-
     public sealed class MathBlock : MarkdownBlock
     {
         public MathBlock(SourceSpan span, string content, bool isOpen) : base(span, "math-block")

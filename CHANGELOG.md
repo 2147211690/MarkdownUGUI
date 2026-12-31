@@ -1,19 +1,5 @@
 # Changelog
 
-## 1.0.2 (2027-01-01)
-
-### Added
-
-- `ImageGroupBlock` + `ImageGroupBlockView`: paragraphs consisting only of multiple images on consecutive
-  lines (`![alt](url)` lines without blank lines, which Markdig merges into one paragraph with soft breaks)
-  now render as vertically stacked, independently measured async `ImageBlockView`s instead of falling back to
-  inline `[image: alt]` link placeholders. Mixed text/image paragraphs intentionally remain paragraphs and use
-  the inline link placeholder renderer (replaceable via `ReplaceInline<LinkInline>`).
-
-### Fixed
-
-- Package README: table scroll window description now matches the actual height/width overflow rule.
-
 ## 1.0.1 (2027-01-01)
 
 ### Fixed

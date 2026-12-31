@@ -169,9 +169,9 @@ namespace MarkdownUGUI.Core.Parsing
             if (block is MdParagraphBlock paragraph)
             {
                 var inlines = paragraph.Inline != null ? MapInlines(paragraph.Inline) : Array.Empty<MarkdownInline>();
-                if (Options.PromoteStandaloneImage && TryPromoteImages(ToSourceSpan(paragraph), inlines, out var imageBlock))
+                if (Options.PromoteStandaloneImage && TryPromoteImage(ToSourceSpan(paragraph), inlines, out var image))
                 {
-                    return imageBlock;
+                    return image;
                 }
                 return new ParagraphBlock(ToSourceSpan(block), inlines);
             }
@@ -327,10 +327,10 @@ namespace MarkdownUGUI.Core.Parsing
             return result;
         }
 
-        private bool TryPromoteImages(SourceSpan paragraphSpan, MarkdownInline[] inlines, out MarkdownBlock promoted)
+        private bool TryPromoteImage(SourceSpan paragraphSpan, MarkdownInline[] inlines, out ImageBlock image)
         {
-            promoted = null;
-            List<ImageBlock> images = null;
+            image = null;
+            LinkInline imageLink = null;
             for (var i = 0; i < inlines.Length; i++)
             {
                 var inline = inlines[i];
@@ -338,37 +338,19 @@ namespace MarkdownUGUI.Core.Parsing
                 {
                     continue;
                 }
-                if (inline is LineBreakInline)
+                if (inline is LinkInline link && link.IsImage && imageLink == null)
                 {
+                    imageLink = link;
                     continue;
                 }
-                if (inline is LinkInline link && link.IsImage)
-                {
-                    if (images == null)
-                    {
-                        images = new List<ImageBlock>(1);
-                    }
-                    var imageSpan = link.Span.IsValid ? link.Span : paragraphSpan;
-                    var child = new ImageBlock(imageSpan, link.Url, FlattenPlainText(link.Children), link.Title);
-                    child.StableKey = ((long)Math.Max(0, imageSpan.Start) << 16);
-                    child.Fingerprint = ComputeBlockFingerprint(child);
-                    images.Add(child);
-                    continue;
-                }
-                // Mixed content (text, links, emphasis, etc.) stays a paragraph; inline images render as placeholders.
+                return false;
+            }
+            if (imageLink == null)
+            {
                 return false;
             }
 
-            if (images == null || images.Count == 0)
-            {
-                return false;
-            }
-            if (images.Count == 1)
-            {
-                promoted = images[0];
-                return true;
-            }
-            promoted = new ImageGroupBlock(paragraphSpan, images.ToArray());
+            image = new ImageBlock(paragraphSpan, imageLink.Url, FlattenPlainText(imageLink.Children), imageLink.Title);
             return true;
         }
 
@@ -803,15 +785,6 @@ namespace MarkdownUGUI.Core.Parsing
                     fp.Add(image.Url);
                     fp.Add(image.Alt);
                     fp.Add(image.Title);
-                    break;
-                case ImageGroupBlock imageGroup:
-                    fp.Add(imageGroup.Images.Count);
-                    for (var i = 0; i < imageGroup.Images.Count; i++)
-                    {
-                        var image = imageGroup.Images[i];
-                        fp.Add(image.StableKey);
-                        fp.Add(image.Fingerprint);
-                    }
                     break;
                 case MathBlock math:
                     fp.Add(math.Content);

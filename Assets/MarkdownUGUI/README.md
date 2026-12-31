@@ -10,8 +10,8 @@
 - **流式渲染**：任意线程 `Push` / `Complete`；入口合并、后台单线程解析（单飞 + 脏标跳过中间版本）、不可变快照、块级稳定 key/指纹 diff、视图复用、未闭合语法尾修复、`StreamPacer` 平滑节奏、可选跟随尾部与流式光标。
 - **所有元素可替换 / 可扩展**：块级 `IMarkdownBlockRenderer<T>`、行内 `IMarkdownInlineRenderer<T>`、按围栏语言替换 `RegisterFence`、按 `ElementKey` 注册、fallback 渲染器；不修改库代码即可新增元素。
 - **主题体系**：`MarkdownTheme`（ScriptableObject）+ 可序列化 `MarkdownElementTheme` 模块；提供完整默认实现；自定义元素主题可继承内置模块或 `MarkdownElementTheme`，在自定义主题子类 `EnsureDefaults()` 中 `RegisterElement` 或用 `theme.Set<T>()` 注册。
-- **表格滑动窗口**：仅当表格实际渲染高度超过 `maxHeight` 或宽度超出可渲染宽度时，才自动把表格放进**文档内的有界滑动窗口**（不是弹窗）：表头吸顶、横纵滚动条、行虚拟化、滚轮转发；表头/表内容文字布局、颜色、字号、内边距、对齐、边框、滚动条全部由 `MarkdownTableTheme` 配置。能完整放下的表格保持内联渲染，不创建嵌套滚动窗口。
-- **异步元素**：`IMarkdownAssetLoader` + 视图异步生命周期（取消、重绑定校验、完成后主线程应用与重新布局）；独立图片行与连续多行图片默认异步加载并纵向堆叠；图表/公式/高亮等自定义块可直接复用 `RunAsync`。
+- **表格滑动窗口**：默认表格渲染器在表格超过行/列/高度阈值或水平放不下时，自动把表格放进**文档内的有界滑动窗口**（不是弹窗）：表头吸顶、横纵滚动条、行虚拟化、滚轮转发；表头/表内容文字布局、颜色、字号、内边距、对齐、边框、滚动条全部由 `MarkdownTableTheme` 配置。
+- **异步元素**：`IMarkdownAssetLoader` + 视图异步生命周期（取消、重绑定校验、完成后主线程应用并重新布局）；图片块默认异步加载；图表/公式/高亮等自定义块可直接复用 `RunAsync`。
 - **高解耦**：`MarkdownUGUI.Core` 不依赖 UnityEngine；`MarkdownUGUI.Runtime` 通过 `MarkdownRenderContext` 注入全部服务与注册表；`IMarkdownPlugin` 打包解析扩展 + 渲染器 + 服务 + 主题默认值。
 
 ## 依赖与准备
@@ -192,12 +192,6 @@ public interface IMarkdownAssetLoader
 ```csharp
 view.Context.Assets = new MyAssetLoader();       // 例如 Addressables / 本地缓存 / 模拟延迟
 ```
-
-图片块筛选规则（`MarkdownParserOptions.PromoteStandaloneImage`，默认开启）：
-
-- 段落只包含一张图片（仅可有空白/软换行）时，提升为 `ImageBlock`，由 `ImageBlockView` 异步加载图片。
-- 多个 `![alt](url)` 连续多行书写（Markdig 会把它们归入同一个段落，中间只有软换行）且段落没有其他文字/链接时，提升为 `ImageGroupBlock`，由 `ImageGroupBlockView` 将每张图片作为独立 `ImageBlockView` 纵向堆叠，每张图独立测量、异步加载和重布局。
-- 图片与其他行内内容混排（例如 `文字 ![alt](url)`）时保持 `ParagraphBlock`，默认行内链接渲染器输出可点击的 `[image: alt]` 占位符；可通过 `view.Renderers.ReplaceInline<LinkInline>(...)` 替换为自定义行内图片渲染。
 
 自定义异步块视图在 `OnActivateAsync(CancellationToken ct)` 中调用基类 `RunAsync`：
 
