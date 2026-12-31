@@ -744,7 +744,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _theme: {fileID: 11400000, guid: 27817ea296299d14882bcbfaeafc4058, type: 2}
-  _followTail: 1
+  _followTail: 0
 --- !u!1 &2012111290
 GameObject:
   m_ObjectHideFlags: 0

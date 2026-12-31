@@ -24,9 +24,14 @@ namespace MarkdownUGUI.Services
 
         public Task<Sprite> LoadSpriteAsync(string url, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrEmpty(url))
+            if (string.IsNullOrWhiteSpace(url))
             {
                 return Task.FromException<Sprite>(new ArgumentException("Image URL is empty."));
+            }
+            url = url.Trim();
+            if (!IsSupportedUrl(url))
+            {
+                return Task.FromException<Sprite>(new Exception("Unsupported image URL: " + url));
             }
             Task<Sprite> shared;
             lock (_lock)
@@ -46,6 +51,18 @@ namespace MarkdownUGUI.Services
             {
                 _cache.Clear();
             }
+        }
+
+        public static bool IsSupportedUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return false;
+            }
+            return url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("resource:", StringComparison.OrdinalIgnoreCase);
         }
 
         private Task<Sprite> StartLoad(string url)
@@ -85,30 +102,10 @@ namespace MarkdownUGUI.Services
 
         private async Task<Sprite> LoadWebAsync(string url)
         {
+            byte[] bytes;
             try
             {
-                using (var request = UnityWebRequestTexture.GetTexture(url, true))
-                {
-                    if (_timeoutSeconds > 0f)
-                    {
-                        request.timeout = Mathf.Max(1, Mathf.RoundToInt(_timeoutSeconds));
-                    }
-                    var operation = request.SendWebRequest();
-                    while (!operation.isDone)
-                    {
-                        await Task.Yield();
-                    }
-                    if (request.result != UnityWebRequest.Result.Success)
-                    {
-                        throw new Exception("Image load failed: " + request.error);
-                    }
-                    var texture = DownloadHandlerTexture.GetContent(request);
-                    if (texture == null)
-                    {
-                        throw new Exception("Image load returned no texture.");
-                    }
-                    return CreateSprite(texture);
-                }
+                bytes = await DownloadBytesAsync(url);
             }
             catch (Exception unityError)
             {
@@ -121,29 +118,71 @@ namespace MarkdownUGUI.Services
                 }
                 try
                 {
-                    return await LoadPlainHttpFallbackAsync(url);
+                    bytes = await SharedHttpClient.GetByteArrayAsync(url);
                 }
                 catch (Exception fallbackError)
                 {
                     throw new Exception(unityError.Message + " | HTTP fallback: " + fallbackError.Message, fallbackError);
                 }
             }
-        }
 
-        private static async Task<Sprite> LoadPlainHttpFallbackAsync(string url)
-        {
-            var bytes = await SharedHttpClient.GetByteArrayAsync(url);
             if (bytes == null || bytes.Length == 0)
             {
-                throw new Exception("Empty HTTP response.");
+                throw new Exception("Image response was empty.");
             }
+            return DecodeSprite(bytes);
+        }
+
+        private async Task<byte[]> DownloadBytesAsync(string url)
+        {
+            using (var request = UnityWebRequest.Get(url))
+            {
+                if (_timeoutSeconds > 0f)
+                {
+                    request.timeout = Mathf.Max(1, Mathf.RoundToInt(_timeoutSeconds));
+                }
+                var operation = request.SendWebRequest();
+                while (!operation.isDone)
+                {
+                    await Task.Yield();
+                }
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    throw new Exception("Image load failed: " + request.error);
+                }
+                return request.downloadHandler != null ? request.downloadHandler.data : null;
+            }
+        }
+
+        /// <summary>
+        /// Decodes PNG / JPEG (Unity ImageConversion) and WebP (bundled libwebp on Windows, BitmapFactory on Android).
+        /// </summary>
+        private static Sprite DecodeSprite(byte[] bytes)
+        {
+            if (WebPImageDecoder.IsWebP(bytes))
+            {
+                var webpTexture = WebPImageDecoder.DecodeTexture(bytes);
+                if (webpTexture == null)
+                {
+                    throw new Exception("WebP decode failed: " + (WebPImageDecoder.LastError ?? "unknown error"));
+                }
+                return CreateSprite(webpTexture);
+            }
+
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (!texture.LoadImage(bytes, false))
+            try
+            {
+                if (!texture.LoadImage(bytes, false))
+                {
+                    throw new Exception("Unsupported image data (supported formats: PNG, JPEG, WebP).");
+                }
+                return CreateSprite(texture);
+            }
+            catch
             {
                 UnityEngine.Object.Destroy(texture);
-                throw new Exception("Unsupported image data.");
+                throw;
             }
-            return CreateSprite(texture);
         }
 
         private static Sprite CreateSprite(Texture2D texture)

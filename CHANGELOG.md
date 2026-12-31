@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1 (2027-01-01)
+
+### Fixed
+
+- Image loader now downloads bytes and decodes images itself, adding WebP support (Unity 2022.2/2022.3
+  `DownloadHandlerTexture` / `ImageConversion.LoadImage` cannot decode WebP). Windows x64 uses bundled
+  `Plugins/x86_64/libwebp.dll` (+ `libsharpyuv.dll`), Android uses `BitmapFactory`; PNG/JPEG still go through
+  Unity's `Texture2D.LoadImage`.
+- Reject unsupported/relative image URLs with a clear error instead of sending them to UnityWebRequest
+  (which surfaced as `Curl error 3: URL rejected`).
+- Plain `http://` image URLs fall back to `HttpClient` when UnityWebRequest is blocked by the project's
+  insecure HTTP setting; the fetched bytes are decoded with the same WebP/PNG/JPEG path.
+
 ## 1.0.0 (2027-01-01)
 
 ### Added

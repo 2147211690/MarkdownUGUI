@@ -40,3 +40,19 @@ POSSIBILITY OF SUCH DAMAGE.
 - vercel/streamdown `remend` (https://github.com/vercel/streamdown), Apache-2.0.
   The incomplete-markdown tail healing behavior is inspired by remend. This project contains its own
   C# 9 compatible implementation rather than copied source.
+
+
+## libwebp native binaries
+
+`Plugins/x86_64/libwebp.dll` and `Plugins/x86_64/libsharpyuv.dll` are redistributed from the
+`Imazen.WebP.NativeRuntime.win-x64` 1.6.1 NuGet package (https://github.com/imazen/libwebp-net) and contain
+Google's libwebp library (https://chromium.googlesource.com/webm/libwebp).
+
+- libwebp: BSD-3-Clause, Copyright (c) 2010, Google Inc. All rights reserved.
+- Redistribution and use in source and binary forms, with or without modification, are permitted provided that
+  the following conditions are met: (1) redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer; (2) redistributions in binary form must reproduce the
+  above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other
+  materials provided with the distribution; (3) neither the name of Google Inc. nor the names of its contributors
+  may be used to endorse or promote products derived from this software without specific prior written permission.
+  THIS SOFTWARE IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND.

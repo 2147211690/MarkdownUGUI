@@ -187,7 +187,7 @@ public interface IMarkdownAssetLoader
 }
 ```
 
-默认实现 `UnityWebRequestAssetLoader` 支持 `resource:path`、`file://`、`http(s)://` 并按 URL 缓存。加载 `http://`（非 HTTPS）图片需要 Unity 的 `Project Settings > Player > Allow downloads over HTTP`（本工程已设为 `Always allowed`，对应 `ProjectSettings.asset` 的 `insecureHttpOption: 2`）；当该设置未生效时，默认加载器还会对 `http://` 使用 `HttpClient` 回退下载，保证图片仍可渲染。替换方式：
+默认实现 `UnityWebRequestAssetLoader` 支持 `resource:path`、`file://`、`http(s)://` 并按 URL 缓存，可解码 PNG / JPEG / WebP（WebP 在 Windows 使用内置的 `Plugins/x86_64/libwebp.dll`，Android 使用 `BitmapFactory`，其余平台可替换 `IMarkdownAssetLoader`）。加载 `http://`（非 HTTPS）图片需要 Unity 的 `Project Settings > Player > Allow downloads over HTTP`（本工程已设为 `Always allowed`，对应 `ProjectSettings.asset` 的 `insecureHttpOption: 2`）；当该设置未生效时，默认加载器还会对 `http://` 使用 `HttpClient` 回退下载，保证图片仍可渲染。替换方式：
 
 ```csharp
 view.Context.Assets = new MyAssetLoader();       // 例如 Addressables / 本地缓存 / 模拟延迟

@@ -109,7 +109,7 @@ UNITY_PATH="/c/Program Files/Unity/Hub/Editor/2022.3.62f3/Editor/Unity.exe" ./To
 
 ## 第三方声明
 
-- Markdig 0.41.3（BSD-2-Clause）：见 `Assets/MarkdownUGUI/Plugins/THIRD-PARTY-NOTICES.md`。
+- Markdig 0.41.3（BSD-2-Clause）、libwebp native binaries（BSD-3-Clause，Windows x64 WebP 解码）：见 `Assets/MarkdownUGUI/Plugins/THIRD-PARTY-NOTICES.md`。
 - 流式架构参考 TKCode.Arc / StreamMark（MIT），未闭合语法尾修复参考 vercel/streamdown `remend`（Apache-2.0）。
 - TextMeshPro Essential Resources 属于 Unity Companion License，随项目附带用于开箱运行演示。
 - `Assets/SmileySans-Oblique.ttf` / `Assets/SmileySans-Oblique SDF.asset`：Smiley Sans（得意黑）字体，SIL Open Font License 1.1。
